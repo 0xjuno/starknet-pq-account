@@ -29,6 +29,10 @@ reviewers, [SECURITY.md](SECURITY.md) and the proposed review scope.
 and press "Use the public demo account". The page restores both keys inside the tab and sends a
 hybrid-signed Sepolia transfer.
 
+**Migrate your own account:** [the challenge page](https://0xjuno.github.io/starknet-pq-account/challenge.html)
+makes a fresh Sepolia account in your tab, and you move it in place yourself. See
+[Migrate your own account](#migrate-your-own-account-challenge).
+
 ![Demo: restore both keys from the public demo words, send a hybrid-signed transfer, ECDSA-only rejected, lock the keys with a passkey](docs/media/demo.gif)
 
 ## Why
@@ -260,6 +264,37 @@ Account: [`0x343e3df5…c0db`](https://sepolia.voyager.online/contract/0x343e3df
 uses the small verifier; the page shows the verifier under "Verifier". The page built before that
 switch still works, since signing does not depend on the verifier. `node signer/backup_fixtures_check.mjs`
 checks, read-only, that these words still give the keys stored on the account.
+
+### Migrate your own account (challenge)
+
+[`docs/challenge.html`](docs/challenge.html), built from `signer/challenge.template.html`. Sepolia
+only. The page never asks for a wallet or for existing words: it makes 24 new words in the tab,
+shows them once, and saves them nowhere.
+
+1. Make a new testnet account (24 words, both keys, the OpenZeppelin account address).
+2. Get Sepolia STRK from [faucet.starknet.io](https://faucet.starknet.io); the page polls the
+   balance and opens the next step.
+3. Deploy the plain OpenZeppelin account (ECDSA only).
+4. Migrate it in place: `upgrade(HybridMigratableAccount)` + `migrate(keys, verifier, proof)` in
+   one transaction, to the Provably Fast small verifier the demo account runs.
+5. Send 0.01 STRK with both signatures, then try ECDSA only; `__validate__` refuses it.
+6. Share on X, or open a prefilled GitHub issue to be added to
+   [`docs/migrated.json`](docs/migrated.json) (address, migration transaction, time). The page
+   checks each listed address with `is_falcon_registered` on Sepolia.
+
+First run on 2026-11-19, from a local copy of the page in headless Edge (the faucet step was played
+by the deployer sending 6 STRK):
+
+| Step | Transaction | Time | Fee |
+| --- | --- | ---: | ---: |
+| Deploy | [0x2fdf87d3…bfcdb](https://sepolia.voyager.online/tx/0x2fdf87d3478fcd7c1344ae33a0ceef0d5066e1170d2ac763ab8012f0f7bfcdb) | 7.3 s | 0.061 STRK |
+| Migrate in place (83.1M L2 gas) | [0x74b3af32…41f78](https://sepolia.voyager.online/tx/0x74b3af323bf54bcd148f7f522c53480b7cfe8ebdc644e0096f64f699de41f78) | 6.7 s | 2.237 STRK |
+| Hybrid transfer | [0x64c04232…2f1c](https://sepolia.voyager.online/tx/0x64c042325f312f069a5363314cc28fd2b23fe2a71c61cfe266ac2d1daa32f1c) | 6.3 s | 0.754 STRK |
+| ECDSA-only transfer | refused in `__validate__`, not on-chain | 1.2 s | none |
+
+The whole run took 45 s and about 3.06 STRK of test STRK (fees plus the 0.01 STRK transfer), at
+an L2 gas price of 26.8 x 10^9 fri. Key derivation and signing are the demo page's code; the
+challenge adds `deployAccount` and the migration call.
 
 ## Limits
 

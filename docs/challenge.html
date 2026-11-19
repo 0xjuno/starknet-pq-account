@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Migrate your own account, starknet-pq-account</title>
+<meta name="description" content="Make a Starknet Sepolia account, move it in place to ECDSA + Falcon-512 signatures, and prove it. Testnet only.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<style>
+  :root {
+    --ink:#191f28; --body:#333d4b; --sub:#4e5968; --mute:#6b7684; --line:#e5e8eb;
+    --bg:#f2f4f6; --well:#f2f4f6; --card:#fff;
+    --blue:#3182f6; --blue-hover:#1b64da; --blue-soft:#e8f3ff; --blue-ink:#1957c2;
+    --green:#0e9f5b; --green-soft:#e3f5ec; --red:#e5484d; --red-soft:#fdecec;
+    --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.6 "Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif; letter-spacing:-0.005em; }
+  a { color:var(--blue); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  p { margin:0; }
+  .top { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--line); }
+  .top-in { max-width:760px; margin:0 auto; padding:14px 24px; display:flex; align-items:center; gap:12px; }
+  .brand { display:flex; align-items:center; gap:10px; color:var(--ink); font-weight:700; font-size:16px; }
+  .brand:hover { text-decoration:none; }
+  .brand svg { width:28px; height:28px; display:block; }
+  .top nav { margin-left:auto; display:flex; align-items:center; gap:8px; }
+  .pill { display:inline-block; padding:4px 10px; border-radius:999px; background:var(--bg); color:var(--sub); font-size:13px; font-weight:600; white-space:nowrap; }
+  .pill.warn { background:#fff4e5; color:#b45f00; }
+  .top nav a { padding:7px 14px; border-radius:999px; background:var(--ink); color:#fff; font-size:14px; font-weight:600; }
+  .top nav a.soft { background:var(--bg); color:var(--ink); }
+  .top nav a:hover { background:#000; color:#fff; text-decoration:none; }
+  .wrap { max-width:760px; margin:0 auto; padding:56px 24px 120px; }
+  .hero { padding:8px 4px 0; }
+  .eyebrow { display:inline-block; margin:0 0 14px; padding:5px 12px; border-radius:999px; background:var(--blue); color:#fff; font-size:14px; font-weight:700; }
+  h1 { margin:0; font-size:40px; line-height:1.28; letter-spacing:-0.03em; font-weight:800; }
+  h1 em { font-style:normal; color:var(--blue); }
+  .lead { margin:20px 0 0; font-size:19px; line-height:1.6; color:var(--body); }
+  .lead + .lead { margin-top:10px; font-size:16px; color:var(--sub); }
+  .safety { margin-top:22px; padding:16px 18px; border-radius:16px; background:#fff4e5; color:#8a4b00; font-size:15px; font-weight:600; line-height:1.6; }
+  .label { margin:48px 4px 12px; color:var(--sub); font-size:15px; font-weight:700; }
+  .card { margin-top:12px; padding:30px 28px; border-radius:24px; background:var(--card); }
+  .card.locked { opacity:.55; }
+  .card.done .num { background:var(--green); }
+  .card-h { display:flex; align-items:center; gap:12px; margin-bottom:10px; }
+  .num { flex:none; width:32px; height:32px; border-radius:50%; background:var(--blue); color:#fff; display:flex; align-items:center; justify-content:center; font-size:16px; font-weight:800; }
+  h2 { margin:0; font-size:22px; line-height:1.4; letter-spacing:-0.02em; font-weight:800; }
+  .desc { color:var(--body); font-size:16px; line-height:1.65; }
+  .desc + .desc { margin-top:8px; }
+  .warn-t { margin-top:12px; color:#b45f00; font-size:14px; font-weight:600; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:20px; }
+  button, .btn { display:inline-block; font:inherit; font-size:16px; font-weight:700; padding:15px 22px; border-radius:14px; border:0; background:var(--blue); color:#fff; cursor:pointer; transition:background .15s; text-align:center; }
+  button:hover:not(:disabled), .btn:hover { background:var(--blue-hover); text-decoration:none; color:#fff; }
+  button.weak, .btn.weak { background:var(--blue-soft); color:var(--blue-ink); }
+  button.weak:hover:not(:disabled), .btn.weak:hover { background:#d4e6ff; color:var(--blue-ink); }
+  button.plain { background:var(--ink); color:#fff; }
+  button.plain:hover:not(:disabled) { background:#000; }
+  button:disabled { background:#e5e8eb !important; color:#8b95a1 !important; cursor:not-allowed; }
+  .words { margin-top:18px; display:grid; grid-template-columns:repeat(4,1fr); gap:6px; padding:16px; border-radius:16px; background:var(--well); counter-reset:w; }
+  .words span { font:14px/1.5 var(--mono); color:var(--ink); }
+  .words span::before { counter-increment:w; content:counter(w) ". "; color:var(--mute); }
+  .kv { margin:18px 0 0; padding:4px 20px; border-radius:18px; background:var(--well); }
+  .kv div { display:grid; grid-template-columns:150px minmax(0,1fr); gap:12px; padding:12px 0; border-bottom:1px solid #e1e5e9; }
+  .kv div:last-child { border-bottom:0; }
+  .kv dt { color:var(--sub); font-size:14px; font-weight:600; }
+  .kv dd { margin:0; font:13px/1.6 var(--mono); word-break:break-all; }
+  .kv dd b { font:700 15px/1.5 "Pretendard Variable",Pretendard,system-ui,sans-serif; }
+  .ok { color:var(--green); } .bad { color:var(--red); }
+  .own { margin-top:18px; padding:18px; border-radius:18px; background:var(--well); }
+  .own summary { cursor:pointer; color:var(--ink); font-size:15px; font-weight:700; }
+  textarea, input[type=text] { width:100%; font:14px/1.6 var(--mono); padding:12px 14px; border:1px solid #d1d6db; border-radius:12px; background:#fff; color:var(--ink); outline:none; }
+  input[type=text] { font-family:inherit; font-size:16px; }
+  textarea:focus, input[type=text]:focus { border-color:var(--blue); box-shadow:0 0 0 3px rgba(49,130,246,.15); }
+  .own textarea { margin-top:12px; }
+  .log { margin-top:16px; padding:15px 16px; border-radius:14px; background:var(--well); color:var(--sub); font:13px/1.6 var(--mono); white-space:pre-wrap; word-break:break-word; min-height:50px; border-left:4px solid #d1d6db; }
+  .log.ok { background:var(--green-soft); color:#06683f; border-left-color:var(--green); }
+  .log.bad { background:var(--red-soft); color:#b4232a; border-left-color:var(--red); }
+  .log a { color:inherit; text-decoration:underline; }
+  .win { padding:30px 28px; border-radius:24px; background:var(--blue); color:#fff; margin-top:12px; }
+  .win h2 { color:#fff; font-size:26px; }
+  .win p { color:#dbe9ff; margin-top:8px; }
+  .win a { color:#fff; text-decoration:underline; }
+  .win .addr { font:14px/1.6 var(--mono); color:#fff; word-break:break-all; }
+  .win input[type=text] { margin-top:14px; border:0; }
+  .win .btn, .win button { background:#fff; color:var(--blue-ink); }
+  .win .btn:hover, .win button:hover:not(:disabled) { background:#e8f3ff; color:var(--blue-ink); }
+  .list { margin-top:12px; padding:24px 28px; border-radius:24px; background:var(--card); }
+  .list h3 { margin:0 0 4px; font-size:20px; font-weight:800; }
+  .list ol { margin:14px 0 0; padding:0; list-style:none; display:grid; gap:6px; }
+  .list li { display:flex; justify-content:space-between; gap:12px; padding:12px 14px; border-radius:12px; background:var(--well); font-size:15px; }
+  .list li code { font:13px/1.6 var(--mono); color:var(--sub); }
+  footer { margin-top:40px; padding:0 4px; color:var(--sub); font-size:14px; line-height:1.7; }
+  @media (max-width:680px) {
+    body { font-size:16px; }
+    .top-in { padding:12px 16px; }
+    .top .pill.hide-s { display:none; }
+    .wrap { padding:32px 12px 72px; }
+    h1 { font-size:30px; }
+    .lead { font-size:17px; }
+    .card, .win, .list { padding:24px 18px; border-radius:20px; }
+    h2 { font-size:20px; }
+    .actions button, .actions .btn { flex:1 1 100%; }
+    .words { grid-template-columns:repeat(2,1fr); }
+    .kv div { grid-template-columns:1fr; gap:2px; }
+    .list li { flex-direction:column; gap:2px; }
+  }
+</style>
+</head>
+<body>
+<header class="top"><div class="top-in">
+  <a class="brand" href="./">
+    <svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="120" fill="#191f28"/><g transform="translate(256,256) scale(0.88) translate(-256,-256) translate(-6,-6)"><circle cx="220" cy="220" r="120" fill="none" stroke="#f2f4f6" stroke-width="32"/><g fill="#8b95a1"><circle cx="365" cy="305" r="16"/><circle cx="425" cy="305" r="16"/><circle cx="305" cy="365" r="16"/><circle cx="365" cy="365" r="16"/><circle cx="425" cy="365" r="16"/><circle cx="305" cy="425" r="16"/><circle cx="365" cy="425" r="16"/><circle cx="425" cy="425" r="16"/></g><circle cx="304.85" cy="304.85" r="30" fill="#191f28"/><circle cx="304.85" cy="304.85" r="22" fill="#3182f6"/></g></svg>
+    starknet-pq-account
+  </a>
+  <nav>
+    <span class="pill">Sepolia</span>
+    <span class="pill warn hide-s">Not audited</span>
+    <a class="soft" href="./">Demo</a>
+    <a href="https://github.com/0xjuno/starknet-pq-account" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+</div></header>
+
+<main class="wrap">
+  <div class="hero">
+  <p class="eyebrow">Testnet challenge</p>
+  <h1>Migrate <em>your own</em> account</h1>
+  <p class="lead">Keep your address. Add quantum-resistant signatures.</p>
+  <p class="lead">Make a fresh Sepolia account, move it in place to ECDSA + Falcon-512, and prove it on-chain. It takes about five minutes.</p>
+  <p class="safety">Testnet only. Not audited. This page makes new testnet words for you. Never paste a real wallet's words here or anywhere.</p>
+  </div>
+
+  <p class="label">Six steps on Sepolia</p>
+
+  <section class="card" id="s1">
+    <div class="card-h"><span class="num">1</span><h2>Make a new testnet account</h2></div>
+    <p class="desc">This tab creates 24 new words and both keys from them. Nothing is saved or sent anywhere.</p>
+    <div class="actions"><button id="make">Make a new testnet account</button></div>
+    <div id="words-box" hidden>
+      <div id="words" class="words"></div>
+      <p class="warn-t">Copy the words if you want to come back later. Closing the tab loses them.</p>
+      <div class="actions"><button id="copy-words" class="weak">Copy the 24 words</button></div>
+    </div>
+    <details class="own">
+      <summary>Came back? Continue with your challenge words</summary>
+      <textarea id="resume-words" rows="3" placeholder="The 24 words this page made for you" autocomplete="off" spellcheck="false"></textarea>
+      <div class="actions"><button id="resume" class="plain">Continue</button></div>
+    </details>
+    <dl id="acct-box" class="kv" hidden>
+      <div><dt>Your address</dt><dd id="acct"></dd></div>
+      <div><dt>Status</dt><dd id="status"></dd></div>
+    </dl>
+  </section>
+
+  <section class="card locked" id="s2">
+    <div class="card-h"><span class="num">2</span><h2>Get testnet STRK</h2></div>
+    <p class="desc">The new account pays its own fees. Copy the address, then request Sepolia STRK from the official faucet.</p>
+    <p class="desc">You need about <b id="need">5</b> STRK on hand. The whole challenge spends about 3 in fees.</p>
+    <p class="desc">Sepolia STRK has no value.</p>
+    <div class="actions">
+      <button id="copy-addr" class="weak" disabled>Copy my address</button>
+      <a id="faucet" class="btn" href="https://faucet.starknet.io" target="_blank" rel="noopener">Open the Starknet faucet</a>
+    </div>
+    <div id="fund-log" class="log">Waiting for step 1.</div>
+  </section>
+
+  <section class="card locked" id="s3">
+    <div class="card-h"><span class="num">3</span><h2>Deploy a plain account</h2></div>
+    <p class="desc">An ordinary OpenZeppelin account with one ECDSA key, like most accounts today.</p>
+    <div class="actions"><button id="deploy" disabled>Deploy my account</button></div>
+    <div id="deploy-log" class="log">Waiting for testnet STRK.</div>
+  </section>
+
+  <section class="card locked" id="s4">
+    <div class="card-h"><span class="num">4</span><h2>Migrate it in place</h2></div>
+    <p class="desc">One transaction swaps the account code and registers your Falcon-512 key. The address and the balance stay the same.</p>
+    <div class="actions"><button id="migrate" disabled>Migrate my account</button></div>
+    <div id="migrate-log" class="log">Waiting for step 3.</div>
+  </section>
+
+  <section class="card locked" id="s5">
+    <div class="card-h"><span class="num">5</span><h2>Prove it</h2></div>
+    <p class="desc">Send 0.01 STRK signed with both keys. Then try ECDSA only, as an attacker would. The account should refuse it.</p>
+    <div class="actions">
+      <button id="send" disabled>Send with both keys</button>
+      <button id="attack" class="weak" disabled>Try ECDSA only</button>
+    </div>
+    <div id="prove-log" class="log">Waiting for step 4.</div>
+  </section>
+
+  <section class="win" id="s6" hidden>
+    <h2>You migrated account <span id="win-short"></span></h2>
+    <p>Same address, now with ECDSA + Falcon-512. <a id="win-voyager" href="#" target="_blank" rel="noopener">See it on Voyager</a></p>
+    <p class="addr" id="win-addr"></p>
+    <input type="text" id="who" maxlength="40" placeholder="Your name or X handle (optional)" autocomplete="off">
+    <div class="actions">
+      <button id="share">Share on X</button>
+      <button id="add-me">Add me to the list</button>
+    </div>
+    <p>The list is updated once a day. Only migrated Sepolia accounts are shown.</p>
+    <p>Early migrants will be recognized.</p>
+  </section>
+
+  <section class="list">
+    <h3>Accounts migrated by visitors</h3>
+    <p class="desc">Each one is checked live on Sepolia. Early migrants will be recognized.</p>
+    <ol id="list"><li>Loading...</li></ol>
+  </section>
+
+  <footer>MIT license. Built on OpenZeppelin cairo-pq-verifiers. The Provably Fast small verifier integration is by Ryan Williams. Testnet only, not audited. <a href="./">Back to the demo</a></footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/starknet@10.8.0/dist/index.global.min.js"></script>
+<script type="module">
+const { Account, CallData, RpcProvider, Signer, cairo, ec, hash, num, shortString } = window.starknet;
+import { falcon512 } from "https://cdn.jsdelivr.net/npm/@noble/post-quantum@0.6.1/falcon.js/+esm";
+import { generateMnemonic, mnemonicToSeedSync, validateMnemonic } from "https://cdn.jsdelivr.net/npm/@scure/bip39@1.6.0/+esm";
+import { wordlist } from "https://cdn.jsdelivr.net/npm/@scure/bip39@1.6.0/wordlists/english.js/+esm";
+import { HDKey } from "https://cdn.jsdelivr.net/npm/@scure/bip32@1.7.0/+esm";
+import { getStarkKey, grindKey } from "https://cdn.jsdelivr.net/npm/@scure/starknet@1.1.0/+esm";
+import { hkdf } from "https://cdn.jsdelivr.net/npm/@noble/hashes@1.6.1/hkdf.js/+esm";
+import { sha512 } from "https://cdn.jsdelivr.net/npm/@noble/hashes@1.6.1/sha2.js/+esm";
+
+const CONFIG = {"rpc":"https://api.zan.top/public/starknet-sepolia/rpc/v0_10","strk":"0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d","recipient":"0x18f5c265d537c7632bea18631b786d8365ceba93a6ff2b66c0ad3e2d5f1817d","voyager":"https://sepolia.voyager.online","verifiers":{"0x333aa6a603a1edcf37867d774d65220528e684ed496f5d8a73ce24fcafb0fb1":"Provably Fast small (shake-pf-small-v1)","0x2255fc213bf39d1df2129c9e068b363f2b11a27b70b4b2c48df8ea4275f1c92":"OpenZeppelin SHAKE-256 (shake-baseline)","0x7f10b6f2f70e72ef87e97844b5f6f13d384c92afcfed2a1233a03524d359d6f":"Poseidon (poseidon)"}};
+const CHALLENGE = {"migratableClass":"0x5faf94f20ce4b58b22805b4199b889adb302904301890d3d723bea7b62a9f72","verifierClass":"0x333aa6a603a1edcf37867d774d65220528e684ed496f5d8a73ce24fcafb0fb1"};
+const ROOTS = {"2": [1479, 10810], "4": [4043, 8246, 5146, 7143], "8": [5736, 6553, 4134, 8155, 722, 11567, 1305, 10984], "16": [1646, 10643, 1212, 11077, 5860, 6429, 3195, 9094, 2545, 9744, 3621, 8668, 3504, 8785, 3542, 8747], "32": [4591, 7698, 5728, 6561, 5023, 7266, 5828, 6461, 4978, 7311, 1351, 10938, 3328, 8961, 5777, 6512, 2975, 9314, 563, 11726, 3006, 9283, 2744, 9545, 949, 11340, 2625, 9664, 4821, 7468, 2639, 9650], "64": [1000, 11289, 4320, 7969, 3091, 9198, 81, 12208, 2963, 9326, 4896, 7393, 3051, 9238, 2366, 9923, 1853, 10436, 140, 12149, 4611, 7678, 726, 11563, 4255, 8034, 1177, 11112, 2768, 9521, 1635, 10654, 3712, 8577, 3135, 9154, 2747, 9542, 4846, 7443, 3553, 8736, 4805, 7484, 2294, 9995, 1062, 11227, 1326, 10963, 5086, 7203, 3014, 9275, 3201, 9088, 1170, 11119, 2319, 9970, 955, 11334, 790, 11499], "128": [544, 11745, 5791, 6498, 339, 11950, 2468, 9821, 2842, 9447, 480, 11809, 9, 12280, 1022, 11267, 4278, 8011, 1673, 10616, 4989, 7300, 5331, 6958, 3584, 8705, 4177, 8112, 1381, 10908, 2525, 9764, 2396, 9893, 4452, 7837, 3296, 8993, 3949, 8340, 130, 12159, 4354, 7935, 5374, 6915, 2837, 9452, 5767, 6522, 827, 11462, 3748, 8541, 953, 11336, 5067, 7222, 2197, 10092, 118, 12171, 2476, 9813, 2548, 9741, 4231, 8058, 355, 11934, 3382, 8907, 3707, 8582, 1759, 10530, 3694, 8595, 5179, 7110, 5542, 6747, 145, 12144, 3637, 8652, 3459, 8830, 5911, 6378, 4890, 7399, 3932, 8357, 2731, 9558, 2089, 10200, 5092, 7197, 2881, 9408, 3284, 9005, 729, 11560, 3241, 9048, 3289, 9000, 2013, 10276, 5755, 6534, 4632, 7657, 1260, 11029, 4388, 7901, 334, 11955, 2426, 9863, 1696, 10593, 1428, 10861], "256": [1663, 10626, 1777, 10512, 1426, 10863, 4654, 7635, 5291, 6998, 2704, 9585, 4938, 7351, 3636, 8653, 3915, 8374, 2166, 10123, 113, 12176, 4919, 7370, 3, 12286, 4437, 7852, 160, 12129, 3149, 9140, 4057, 8232, 3271, 9018, 1689, 10600, 3364, 8925, 4372, 7917, 2174, 10115, 4414, 7875, 2847, 9442, 2645, 9644, 4053, 8236, 2305, 9984, 5042, 7247, 5195, 7094, 2780, 9509, 1484, 10805, 4895, 7394, 3016, 9273, 243, 12046, 3000, 9289, 671, 11618, 3136, 9153, 5191, 7098, 2399, 9890, 3400, 8889, 2178, 10111, 1544, 10745, 420, 11869, 5559, 6730, 476, 11813, 3531, 8758, 3985, 8304, 4905, 7384, 5332, 6957, 3510, 8779, 2370, 9919, 2865, 9424, 2969, 9320, 3978, 8311, 2686, 9603, 3247, 9042, 4048, 8241, 2249, 10040, 1153, 11136, 2884, 9405, 5407, 6882, 3186, 9103, 1630, 10659, 2126, 10163, 2187, 10102, 2566, 9723, 2422, 9867, 6039, 6250, 2987, 9302, 6022, 6267, 2437, 9852, 3646, 8643, 875, 11414, 3780, 8509, 1607, 10682, 4976, 7313, 5011, 7278, 1002, 11287, 4284, 8005, 5088, 7201, 3248, 9041, 1207, 11082, 1168, 11121, 5277, 7012, 1065, 11224, 2143, 10146, 404, 11885, 4645, 7644, 1912, 10377, 1378, 10911, 435, 11854, 4337, 7952, 2381, 9908, 5444, 6845, 4096, 8193, 493, 11796, 545, 11744, 5019, 7270, 3704, 8585, 2678, 9611, 1537, 10752, 242, 12047, 4714, 7575, 4143, 8146, 27, 12262, 3066, 9223, 3763, 8526, 1440, 10849, 5084, 7205, 1632, 10657, 1017, 11272, 4885, 7404, 3778, 8511, 3833, 8456, 390, 11899, 773, 11516, 2401, 9888, 442, 11847, 5101, 7188, 1067, 11222, 2912, 9377, 5698, 6591, 354, 11935, 4861, 7428, 2859, 9430, 1045, 11244, 5012, 7277, 2481, 9808], "512": [3957, 8332, 2839, 9450, 2127, 10162, 151, 12138, 431, 11858, 1579, 10710, 5906, 6383, 2505, 9784, 1323, 10966, 2766, 9523, 52, 12237, 3174, 9115, 6055, 6234, 3336, 8953, 677, 11612, 5874, 6415, 4169, 8120, 3127, 9162, 5241, 7048, 2920, 9369, 1010, 11279, 5468, 6821, 787, 11502, 3482, 8807, 1321, 10968, 192, 12097, 4912, 7377, 2049, 10240, 4698, 7591, 5057, 7232, 4780, 7509, 3445, 8844, 1956, 10333, 5009, 7280, 6008, 6281, 885, 11404, 3532, 8757, 1003, 11286, 58, 12231, 241, 12048, 975, 11314, 4212, 8077, 2844, 9445, 3438, 8851, 1105, 11184, 142, 12147, 5681, 6608, 3477, 8812, 2302, 9987, 605, 11684, 4213, 8076, 504, 11785, 5886, 6403, 4782, 7507, 5594, 6695, 3029, 9260, 421, 11868, 4080, 8209, 6068, 6221, 3602, 8687, 6077, 6212, 4624, 7665, 3263, 9026, 3600, 8689, 4948, 7341, 6137, 6152, 400, 11889, 1728, 10561, 5862, 6427, 6136, 6153, 5415, 6874, 3643, 8646, 56, 12233, 3199, 9090, 5206, 7083, 5529, 6760, 3565, 8724, 654, 11635, 1987, 10302, 1702, 10587, 3988, 8301, 468, 11821, 316, 11973, 382, 11907, 3710, 8579, 6093, 6196, 5446, 6843, 5339, 6950, 973, 11316, 1254, 11035, 1359, 10930, 5435, 6854, 2033, 10256, 3998, 8291, 3879, 8410, 1922, 10367, 3860, 8429, 5445, 6844, 4536, 7753, 1050, 11239, 3818, 8471, 6118, 6171, 1190, 11099, 2683, 9606, 3789, 8500, 147, 12142, 5456, 6833, 4449, 7840, 4749, 7540, 5537, 6752, 4789, 7500, 4467, 7822, 1018, 11271, 5925, 6364, 1041, 11248, 3514, 8775, 2344, 9945, 1278, 11011, 5574, 6715, 1973, 10316, 4324, 7965, 4916, 7373, 4075, 8214, 5315, 6974, 5079, 7210, 3262, 9027, 522, 11767, 2169, 10120, 1200, 11089, 5184, 7105, 2555, 9734, 6122, 6167, 5297, 6992, 6119, 6170, 3956, 8333, 1360, 10929, 1962, 10327, 1594, 10695, 5961, 6328, 5106, 7183, 4298, 7991, 3329, 8960, 168, 12121, 2692, 9597, 4049, 8240, 3728, 8561, 1159, 11130, 5990, 6299, 948, 11341, 1146, 11143, 1404, 10885, 325, 11964, 5766, 6523, 652, 11637, 295, 11994, 6099, 6190, 2919, 9370, 3762, 8527, 4016, 8273, 4077, 8212, 6065, 6224, 835, 11454, 3570, 8719, 4240, 8049, 4046, 8243, 709, 11580, 3150, 9139, 1319, 10970, 1058, 11231, 4079, 8210, 922, 11367, 441, 11848, 4322, 7967, 1958, 10331, 2078, 10211, 1112, 11177, 3834, 8455, 5257, 7032, 4433, 7856, 5919, 6370, 5486, 6803, 3054, 9235, 1747, 10542, 3123, 9166, 2948, 9341, 2503, 9786, 5782, 6507, 1566, 10723, 64, 12225, 3656, 8633, 2459, 9830, 683, 11606, 1293, 10996, 4737, 7552, 5429, 6860, 4774, 7515, 5908, 6381, 453, 11836, 418, 11871, 3772, 8517, 3991, 8298, 3969, 8320, 2767, 9522, 156, 12133, 2281, 10008, 5876, 6413, 5333, 6956, 2031, 10258, 3963, 8326, 576, 11713, 2447, 9842, 6142, 6147, 2051, 10238, 1954, 10335, 1805, 10484, 2882, 9407, 3529, 8760, 3434, 8855, 2908, 9381, 218, 12071, 3030, 9259, 4115, 8174, 1843, 10446, 2361, 9928, 3202, 9087, 4493, 7796, 2057, 10232, 5369, 6920, 1512, 10777, 350, 11939, 1815, 10474, 5383, 6906, 49, 12240, 1263, 11026, 5915, 6374, 1483, 10806, 1489, 10800, 2500, 9789, 5942, 6347, 1583, 10706, 1693, 10596, 3009, 9280, 174, 12115, 723, 11566, 2738, 9551, 5868, 6421, 5735, 6554, 2655, 9634, 3315, 8974, 426, 11863, 4754, 7535, 1858, 10431, 1975, 10314, 3757, 8532, 2925, 9364, 347, 11942]};
+const Q = 12289, N = 512, SQR1 = 1479;
+const OZ_CLASS = "0x05b4b537eaa2399e3aa99c4e2e0208ebd6c71bc1467938cd52c798c601e43564";
+const REGISTER_DOMAIN = "starknet-pq-register-v1";
+const REPO = "https://github.com/0xjuno/starknet-pq-account";
+const PAGE = "https://0xjuno.github.io/starknet-pq-account/challenge.html";
+const TAG = "StarknetPQ";
+const $ = (id) => document.getElementById(id);
+const provider = new RpcProvider({ nodeUrl: CONFIG.rpc });
+const fmt = (wei) => (Number(wei) / 1e18).toFixed(3);
+const vtx = (h) => `${CONFIG.voyager}/tx/${h}`;
+const short = (a) => `${a.slice(0, 8)}...${a.slice(-6)}`;
+const say = (id, msg, cls) => { const el = $(id); el.innerHTML = msg; el.className = "log " + (cls || ""); };
+const link = (h) => `<a href="${vtx(h)}" target="_blank" rel="noopener">${h}</a>`;
+let keys = null, address = null, falconKey = null, words = null, pollTimer = null, need = 0n;
+const proved = { sent: null, refused: false };
+
+// --- key backup profile v0.1 (same as signer/pq_keys.mjs and docs/index.html) ---
+function deriveKeysFromSeed(seed) {
+  const node = HDKey.fromMasterSeed(seed).derive("m/44'/9004'/0'/0/0");
+  const g = grindKey(node.privateKey);
+  const ecdsaPrivateKey = g.startsWith("0x") ? g : "0x" + g;
+  const ecdsaPublicKey = "0x" + BigInt(getStarkKey(ecdsaPrivateKey)).toString(16);
+  const te = new TextEncoder();
+  const falconSeed = hkdf(sha512, seed, te.encode("starknet-pq-backup-v0.1"), te.encode("falcon-512/noble/account/0"), 48);
+  const { publicKey, secretKey } = falcon512.keygen(falconSeed);
+  return { ecdsaPrivateKey, ecdsaPublicKey, falconPublicKey: publicKey, falconSecretKey: secretKey };
+}
+
+// --- noble Falcon -> on-chain felts (same as signer/falcon_adapter.mjs) ---
+function decodePublicKey(pk) {
+  const h = new Array(N); let acc = 0, bits = 0, pos = 1;
+  for (let i = 0; i < N; i++) { while (bits < 14) { acc = (acc << 8) | pk[pos++]; bits += 8; } bits -= 14; h[i] = (acc >>> bits) & 0x3fff; acc &= (1 << bits) - 1; }
+  return h;
+}
+function decodeSignature(sig) {
+  const nonce = sig.slice(1, 41), data = sig.slice(41), s2 = new Array(N);
+  let acc = 0, bits = 0, pos = 0;
+  const read = (n) => { while (bits < n) { acc = (acc << 8) | data[pos++]; bits += 8; } bits -= n; const v = (acc >>> bits) & ((1 << n) - 1); acc &= (1 << bits) - 1; return v; };
+  for (let i = 0; i < N; i++) { const s = read(1), low = read(7); let high = 0; while (!read(1)) high++; const v = low | (high << 7); s2[i] = s ? -v : v; }
+  return { nonce, s2 };
+}
+function ntt(f) {
+  const n = f.length;
+  if (n === 2) return [(f[0] + SQR1 * f[1]) % Q, ((f[0] - SQR1 * f[1]) % Q + Q) % Q];
+  const a = ntt(f.filter((_, i) => i % 2 === 0)), b = ntt(f.filter((_, i) => i % 2 === 1)), w = ROOTS[n], out = new Array(n);
+  for (let i = 0; i < n / 2; i++) { const t = (w[2 * i] * b[i]) % Q; out[2 * i] = (a[i] + t) % Q; out[2 * i + 1] = ((a[i] - t) % Q + Q) % Q; }
+  return out;
+}
+function pack512(v) {
+  const half = (c) => c.reduceRight((acc, x) => acc * BigInt(Q) + BigInt(x), 0n), out = [];
+  for (let j = 0; j < 28; j++) out.push(half(v.slice(18 * j, 18 * j + 9)) + (half(v.slice(18 * j + 9, 18 * j + 18)) << 128n));
+  out.push(half(v.slice(504, 512)));
+  return out;
+}
+function mulNegacyclic(a, b) {
+  const out = new Array(N).fill(0);
+  for (let i = 0; i < N; i++) { if (!a[i]) continue; for (let j = 0; j < N; j++) { const k = i + j, p = a[i] * b[j]; if (k < N) out[k] += p; else out[k - N] -= p; } }
+  return out.map((x) => ((x % Q) + Q) % Q);
+}
+const leInt = (b) => b.reduceRight((acc, x) => (acc << 8n) | BigInt(x), 0n);
+function hashToMessage(txHash) { let v = BigInt(txHash); const out = new Uint8Array(32); for (let i = 0; i < 32; i++) { out[i] = Number(v & 0xffn); v >>= 8n; } return out; }
+function falconFelts(msgHash) {
+  const sig = falcon512.sign(hashToMessage(msgHash), keys.falconSecretKey);
+  const { nonce, s2 } = decodeSignature(sig), h = decodePublicKey(keys.falconPublicKey);
+  const s2q = s2.map((x) => ((x % Q) + Q) % Q);
+  return [...pack512(s2q), leInt(nonce.slice(0, 20)), leInt(nonce.slice(20)), ...pack512(mulNegacyclic(s2q, h))];
+}
+function hybridSig(msgHash) {
+  const h = num.toHex(msgHash), e = ec.starkCurve.sign(h, keys.ecdsaPrivateKey);
+  return [num.toHex(e.r), num.toHex(e.s), ...falconFelts(h).map((x) => num.toHex(x))];
+}
+class HybridSigner extends Signer {
+  constructor(pk, withFalcon) { super(pk); this.withFalcon = withFalcon; }
+  async signRaw(msgHash) {
+    if (this.withFalcon) return hybridSig(msgHash);
+    const e = ec.starkCurve.sign(num.toHex(msgHash), keys.ecdsaPrivateKey);
+    return [num.toHex(e.r), num.toHex(e.s)];
+  }
+}
+
+// --- chain helpers ---
+async function block() { return provider.getBlockWithTxHashes("latest"); }
+async function bounds(l2Max, mul = [5n, 4n]) {
+  const b = await block();
+  return {
+    l1_gas: { max_amount: 0n, max_price_per_unit: BigInt(b.l1_gas_price.price_in_fri) * 2n },
+    l1_data_gas: { max_amount: 5000n, max_price_per_unit: BigInt(b.l1_data_gas_price.price_in_fri) * 2n },
+    l2_gas: { max_amount: l2Max, max_price_per_unit: (BigInt(b.l2_gas_price.price_in_fri) * mul[0]) / mul[1] },
+  };
+}
+// Sepolia evicts zero-tip transactions from the mempool: pay the tip recent blocks paid.
+async function tip() { try { return (await provider.getEstimateTip("latest", { maxBlocks: 5 })).recommendedTip; } catch { return 100000000n; } }
+async function balance() {
+  const r = await provider.callContract({ contractAddress: CONFIG.strk, entrypoint: "balance_of", calldata: [address] }, "latest");
+  return BigInt(r[0]) + (BigInt(r[1] || 0) << 128n);
+}
+async function classAt() { try { return BigInt(await provider.getClassHashAt(address, "latest")); } catch { return null; } }
+async function migrated() {
+  try { const r = await provider.callContract({ contractAddress: address, entrypoint: "get_falcon_public_key", calldata: [] }, "latest");
+    return JSON.stringify(r.slice(1).map((x) => num.toHex(x))) === JSON.stringify(falconKey); } catch { return false; }
+}
+// Gas budget per step (L2 gas). Measured on Sepolia, 2026-11-19: deploy 2.3M, migration 83.1M,
+// hybrid transfer 28M. Bounds leave room for signatures that need more SHAKE blocks.
+const MIGRATE_GAS = 110000000n, SEND_GAS = 70000000n, DEPLOY_GAS = 10000000n;
+async function needed() {
+  const p = BigInt((await block()).l2_gas_price.price_in_fri);
+  // migration checks its own maximum fee; after it, the transfer needs its maximum on top of what was spent
+  const migMax = (MIGRATE_GAS * p * 5n) / 4n, sendMax = (SEND_GAS * p * 5n) / 4n, spent = DEPLOY_GAS * p * 2n + (85000000n * p);
+  const a = DEPLOY_GAS * p * 2n + migMax, b = spent + sendMax + 10n ** 16n;
+  return ((a > b ? a : b) * 11n) / 10n;
+}
+function unlock(step, on) { $(step).classList.toggle("locked", !on); }
+function done(step) { $(step).classList.add("done"); $(step).classList.remove("locked"); }
+
+// --- step 1 ---
+function showWords(list) {
+  $("words").innerHTML = list.map((w) => `<span>${w}</span>`).join("");
+  $("words-box").hidden = false;
+}
+async function start(seed) {
+  keys = deriveKeysFromSeed(seed);
+  address = num.toHex(hash.calculateContractAddressFromHash(keys.ecdsaPublicKey, OZ_CLASS, [keys.ecdsaPublicKey], 0));
+  falconKey = pack512(ntt(decodePublicKey(keys.falconPublicKey))).map((x) => num.toHex(x));
+  $("acct").innerHTML = `<a href="${CONFIG.voyager}/contract/${address}" target="_blank" rel="noopener">${address}</a>`;
+  $("acct-box").hidden = false; $("copy-addr").disabled = false;
+  done("s1"); unlock("s2", true);
+  await refresh();
+}
+$("make").addEventListener("click", async () => {
+  $("make").disabled = true;
+  try {
+    const m = generateMnemonic(wordlist, 256);
+    words = m; showWords(m.split(" "));
+    $("status").innerHTML = "Making keys...";
+    await start(mnemonicToSeedSync(m));
+  } catch (e) { $("status").innerHTML = `<b class="bad">${String(e.message || e)}</b>`; $("make").disabled = false; }
+});
+$("resume").addEventListener("click", async () => {
+  const m = $("resume-words").value.trim().toLowerCase().split(/\s+/).join(" ");
+  $("resume-words").value = "";
+  if (!validateMnemonic(m, wordlist)) { $("status").innerHTML = '<b class="bad">Those are not 24 valid words.</b>'; $("acct-box").hidden = false; return; }
+  words = m; $("make").disabled = true;
+  await start(mnemonicToSeedSync(m));
+});
+$("copy-words").addEventListener("click", async () => { try { await navigator.clipboard.writeText(words); $("copy-words").textContent = "Copied"; } catch { $("copy-words").textContent = "Select and copy the words above"; } });
+$("copy-addr").addEventListener("click", async () => { try { await navigator.clipboard.writeText(address); $("copy-addr").textContent = "Copied"; } catch { $("copy-addr").textContent = "Select the address above"; } });
+
+// Works out where this account is (new, funded, deployed, migrated) and opens the right step.
+async function refresh() {
+  const cls = await classAt();
+  if (cls === null) {
+    $("status").innerHTML = "<b>New.</b> Not on-chain yet.";
+    need = await needed(); $("need").textContent = Math.ceil(Number(need) / 1e18);
+    return pollFunds();
+  }
+  done("s2"); done("s3");
+  $("deploy").disabled = true; say("deploy-log", "Already deployed.", "ok");
+  if (cls === BigInt(OZ_CLASS)) { $("status").innerHTML = "<b>Deployed.</b> Plain ECDSA account."; unlock("s4", true); $("migrate").disabled = false; say("migrate-log", "Ready to migrate."); return; }
+  if (await migrated()) {
+    $("status").innerHTML = '<b class="ok">Migrated.</b> ECDSA + Falcon-512.';
+    done("s4"); $("migrate").disabled = true; say("migrate-log", "Already migrated.", "ok");
+    unlock("s5", true); $("send").disabled = false; $("attack").disabled = false; say("prove-log", "Ready.");
+    return;
+  }
+  $("status").innerHTML = '<b class="bad">This address runs a different account class.</b>';
+}
+
+// --- step 2 ---
+function pollFunds() {
+  clearInterval(pollTimer);
+  const check = async () => {
+    try {
+      const b = await balance();
+      if (b >= need) {
+        clearInterval(pollTimer);
+        say("fund-log", `Balance ${fmt(b)} STRK. Enough to continue.`, "ok");
+        done("s2"); unlock("s3", true); $("deploy").disabled = false; say("deploy-log", "Ready to deploy.");
+      } else say("fund-log", `Balance ${fmt(b)} STRK. Checking every 5 seconds...`);
+    } catch (e) { say("fund-log", "Could not read the balance. Retrying...", "bad"); }
+  };
+  check(); pollTimer = setInterval(check, 5000);
+}
+
+// --- step 3 ---
+$("deploy").addEventListener("click", async () => {
+  $("deploy").disabled = true;
+  try {
+    say("deploy-log", "Signing the deployment with your ECDSA key...");
+    const t0 = performance.now();
+    const acc = new Account({ provider, address, signer: keys.ecdsaPrivateKey });
+    const r = await acc.deployAccount({ classHash: OZ_CLASS, constructorCalldata: [keys.ecdsaPublicKey], addressSalt: keys.ecdsaPublicKey, contractAddress: address }, { tip: await tip() });
+    say("deploy-log", `Sent. Waiting for Sepolia...\n${link(r.transaction_hash)}`);
+    const rc = await provider.waitForTransaction(r.transaction_hash);
+    say("deploy-log", `Deployed in ${((performance.now() - t0) / 1000).toFixed(1)} s. Fee ${fmt(rc.actual_fee?.amount ?? 0)} STRK.\n${link(r.transaction_hash)}`, "ok");
+    $("status").innerHTML = "<b>Deployed.</b> Plain ECDSA account.";
+    done("s3"); unlock("s4", true); $("migrate").disabled = false; say("migrate-log", "Ready to migrate.");
+  } catch (e) { const m = String(e.message || e); say("deploy-log", "Failed:\n" + m.slice(Math.max(0, m.length - 400)), "bad"); $("deploy").disabled = false; }
+});
+
+// --- step 4 ---
+$("migrate").addEventListener("click", async () => {
+  $("migrate").disabled = true;
+  try {
+    say("migrate-log", "Signing the Falcon key proof in this tab...");
+    const t0 = performance.now();
+    const regHash = hash.computePoseidonHashOnElements([shortString.encodeShortString(REGISTER_DOMAIN), keys.ecdsaPublicKey, ...falconKey]);
+    const proof = hybridSig(regHash);
+    const calls = [
+      { contractAddress: address, entrypoint: "upgrade", calldata: [CHALLENGE.migratableClass] },
+      { contractAddress: address, entrypoint: "migrate", calldata: [keys.ecdsaPublicKey, num.toHex(falconKey.length), ...falconKey, CHALLENGE.verifierClass, num.toHex(proof.length), ...proof] },
+    ];
+    const acc = new Account({ provider, address, signer: keys.ecdsaPrivateKey });
+    const nonce = await provider.getNonceForAddress(address, "latest");
+    say("migrate-log", "Sending the migration (signed with your current ECDSA key)...");
+    const r = await acc.execute(calls, { nonce, tip: await tip(), resourceBounds: await bounds(MIGRATE_GAS) });
+    say("migrate-log", `Sent. Waiting for Sepolia...\n${link(r.transaction_hash)}`);
+    const rc = await provider.waitForTransaction(r.transaction_hash);
+    const ok = await migrated();
+    say("migrate-log", `${ok ? "Migrated" : "Included, but the Falcon key does not match"} in ${((performance.now() - t0) / 1000).toFixed(1)} s. Same address. Fee ${fmt(rc.actual_fee?.amount ?? 0)} STRK, L2 gas ${rc.execution_resources?.l2_gas ?? "?"}.\n${link(r.transaction_hash)}`, ok ? "ok" : "bad");
+    if (!ok) return;
+    proved.migrationTx = r.transaction_hash; proved.migratedAt = new Date().toISOString();
+    $("status").innerHTML = '<b class="ok">Migrated.</b> ECDSA + Falcon-512.';
+    done("s4"); unlock("s5", true); $("send").disabled = false; $("attack").disabled = false; say("prove-log", "Ready.");
+  } catch (e) { const m = String(e.message || e); say("migrate-log", "Failed:\n" + m.slice(Math.max(0, m.length - 400)), "bad"); $("migrate").disabled = false; }
+});
+
+// --- step 5 ---
+const transfer = () => ({ contractAddress: CONFIG.strk, entrypoint: "transfer", calldata: CallData.compile({ recipient: CONFIG.recipient, amount: cairo.uint256(10n ** 16n) }) });
+async function send(withFalcon) {
+  const acc = new Account({ provider, address, signer: new HybridSigner(keys.ecdsaPrivateKey, withFalcon) });
+  const nonce = await provider.getNonceForAddress(address, "latest");
+  return acc.execute(transfer(), { nonce, tip: await tip(), resourceBounds: await bounds(SEND_GAS) });
+}
+function maybeWin() {
+  if (!proved.sent || !proved.refused) return;
+  done("s5");
+  $("win-short").textContent = short(address); $("win-addr").textContent = address;
+  $("win-voyager").href = `${CONFIG.voyager}/contract/${address}`;
+  $("s6").hidden = false; $("s6").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+$("send").addEventListener("click", async () => {
+  $("send").disabled = true;
+  try {
+    say("prove-log", "Signing with ECDSA + Falcon-512 in this tab and sending...");
+    const t0 = performance.now();
+    const r = await send(true);
+    say("prove-log", `Sent. Waiting for Sepolia...\n${link(r.transaction_hash)}`);
+    const rc = await provider.waitForTransaction(r.transaction_hash);
+    proved.sent = r.transaction_hash;
+    say("prove-log", `${rc.execution_status || "ACCEPTED"} in ${((performance.now() - t0) / 1000).toFixed(1)} s with both signatures. Fee ${fmt(rc.actual_fee?.amount ?? 0)} STRK.\n${link(r.transaction_hash)}\nNow try ECDSA only.`, "ok");
+    maybeWin();
+  } catch (e) { const m = String(e.message || e); say("prove-log", "Failed:\n" + m.slice(Math.max(0, m.length - 400)), "bad"); }
+  finally { $("send").disabled = false; }
+});
+$("attack").addEventListener("click", async () => {
+  $("attack").disabled = true;
+  try { say("prove-log", "Sending with the ECDSA signature only..."); const r = await send(false); say("prove-log", `Unexpected: accepted ${link(r.transaction_hash)}`, "bad"); }
+  catch (e) {
+    const m = String(e.message || e), tail = m.slice(m.lastIndexOf("\n") + 1).slice(0, 300);
+    if (/validate/i.test(m) && /panicked|invalid signature/i.test(m)) {
+      proved.refused = true;
+      say("prove-log", "Refused, as it should be. The ECDSA signature alone is not enough now.\nNothing was sent, so there is no fee.", "ok");
+      maybeWin();
+    } else say("prove-log", "Not sent, for a reason unrelated to the signature check:\n" + tail, "bad");
+  }
+  finally { $("attack").disabled = false; }
+});
+
+// --- step 6 ---
+const clean = (s) => s.replace(/[^\w @.\-]/g, "").trim().slice(0, 40);
+$("share").addEventListener("click", () => {
+  const text = `I moved a Starknet Sepolia account to ECDSA + Falcon-512 signatures. Same address.\nTry it: ${PAGE}\n${CONFIG.voyager}/contract/${address}\n#${TAG}`;
+  window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+});
+$("add-me").addEventListener("click", () => {
+  const who = clean($("who").value);
+  const title = `Migrated: ${address}`;
+  const body = `Name or X handle: ${who || "(none)"}\nAccount: ${address}\nMigration tx: ${proved.migrationTx ? vtx(proved.migrationTx) : "(migrated in an earlier visit, see the account on Voyager)"}\nMigrated at (UTC): ${proved.migratedAt || "(earlier visit)"}\nTransfer with both keys: ${proved.sent ? vtx(proved.sent) : ""}\n\nAdded from the challenge page. Testnet only.`;
+  window.open(`${REPO}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`, "_blank", "noopener");
+});
+
+// --- the list: docs/migrated.json, each address checked on Sepolia ---
+async function loadList() {
+  const ol = $("list");
+  try {
+    const rows = await (await fetch("migrated.json", { cache: "no-store" })).json();
+    if (!rows.length) { ol.innerHTML = "<li>No one yet. Be the first on the list.</li>"; return; }
+    ol.innerHTML = "";
+    for (const row of rows) {
+      const li = document.createElement("li");
+      const name = document.createElement("span"); name.textContent = row.name || "Anonymous";
+      const a = document.createElement("a"); a.href = `${CONFIG.voyager}/contract/${row.address}`; a.target = "_blank"; a.rel = "noopener";
+      const code = document.createElement("code"); code.textContent = short(row.address); a.append(code);
+      if (row.migratedAt) name.textContent += `, ${row.migratedAt.slice(0, 10)}`;
+      const right = document.createElement("span"); right.append(a, document.createTextNode(" checking..."));
+      li.append(name, right); ol.append(li);
+      provider.callContract({ contractAddress: row.address, entrypoint: "is_falcon_registered", calldata: [] }, "latest")
+        .then((r) => { right.lastChild.textContent = BigInt(r[0]) ? " migrated" : " not migrated"; }, () => { right.lastChild.textContent = " not found"; });
+    }
+  } catch { ol.innerHTML = "<li>The list could not be loaded.</li>"; }
+}
+loadList();
+</script>
+</body>
+</html>
