@@ -279,22 +279,25 @@ shows them once, and saves them nowhere.
    one transaction, to the Provably Fast small verifier the demo account runs.
 5. Send 0.01 STRK with both signatures, then try ECDSA only; `__validate__` refuses it.
 6. Share on X, or open a prefilled GitHub issue to be added to
-   [`docs/migrated.json`](docs/migrated.json) (address, migration transaction, time). The page
-   checks each listed address with `is_falcon_registered` on Sepolia.
+   [`docs/migrated.json`](docs/migrated.json) (address, migration transaction, time and order of
+   migration). The page checks each listed address with `is_falcon_registered` on Sepolia.
+   Maintainers add entries with `node signer/migrated_add.mjs --issue <number>`, which checks the
+   account and finds its migration transaction on Sepolia.
 
-First run on 2026-11-19, from a local copy of the page in headless Edge (the faucet step was played
-by the deployer sending 6 STRK):
+Checked on 2026-11-19 with three full runs of a local copy in headless Edge (the faucet step was
+played by the deployer sending 6 or 7 STRK). The run of the page as committed:
 
 | Step | Transaction | Time | Fee |
 | --- | --- | ---: | ---: |
-| Deploy | [0x2fdf87d3…bfcdb](https://sepolia.voyager.online/tx/0x2fdf87d3478fcd7c1344ae33a0ceef0d5066e1170d2ac763ab8012f0f7bfcdb) | 7.3 s | 0.061 STRK |
-| Migrate in place (83.1M L2 gas) | [0x74b3af32…41f78](https://sepolia.voyager.online/tx/0x74b3af323bf54bcd148f7f522c53480b7cfe8ebdc644e0096f64f699de41f78) | 6.7 s | 2.237 STRK |
-| Hybrid transfer | [0x64c04232…2f1c](https://sepolia.voyager.online/tx/0x64c042325f312f069a5363314cc28fd2b23fe2a71c61cfe266ac2d1daa32f1c) | 6.3 s | 0.754 STRK |
+| Deploy | [0x56ab00ae...b803](https://sepolia.voyager.online/tx/0x56ab00ae93f1f90c10795d8f05970eb49840d9836c8dfcb61d660e4ba90b803) | 6.7 s | 0.063 STRK |
+| Migrate in place (83.1M L2 gas) | [0x45fc6e16...d85b](https://sepolia.voyager.online/tx/0x45fc6e16c36144a51579b4cae9936184c38f76b4c83b3eafe9a0a631346d85b) | 6.6 s | 2.279 STRK |
+| Hybrid transfer | [0x75cef8eb...7f06](https://sepolia.voyager.online/tx/0x75cef8eb9f7a06e92351588f61680cf4ddd9b64c2afa662f7c4d18ec2f07f06) | 7.0 s | 0.811 STRK |
 | ECDSA-only transfer | refused in `__validate__`, not on-chain | 1.2 s | none |
 
-The whole run took 45 s and about 3.06 STRK of test STRK (fees plus the 0.01 STRK transfer), at
-an L2 gas price of 26.8 x 10^9 fri. Key derivation and signing are the demo page's code; the
-challenge adds `deployAccount` and the migration call.
+Across the three runs the migration used 82.7M to 83.1M L2 gas, a run took 40 to 45 s, and fees
+came to 3.04 to 3.15 STRK of test STRK. The page asks for about 6 STRK on hand because Starknet
+checks each transaction's maximum fee against the balance. Key derivation and signing are the demo
+page's code; the challenge adds `deployAccount` and the migration call.
 
 ## Limits
 

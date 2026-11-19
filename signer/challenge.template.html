@@ -115,7 +115,7 @@
     starknet-pq-account
   </a>
   <nav>
-    <span class="pill">Sepolia</span>
+    <span class="pill hide-s">Sepolia</span>
     <span class="pill warn hide-s">Not audited</span>
     <a class="soft" href="./">Demo</a>
     <a href="https://github.com/0xjuno/starknet-pq-account" target="_blank" rel="noopener">GitHub</a>
@@ -127,11 +127,12 @@
   <p class="eyebrow">Testnet challenge</p>
   <h1>Migrate <em>your own</em> account</h1>
   <p class="lead">Keep your address. Add quantum-resistant signatures.</p>
-  <p class="lead">Make a fresh Sepolia account, move it in place to ECDSA + Falcon-512, and prove it on-chain. It takes about five minutes.</p>
+  <p class="lead">Make a fresh Sepolia account. Move it in place to ECDSA + Falcon-512. Prove it on-chain. It takes about five minutes.</p>
+  <p class="lead">ECDSA is the signature accounts use today. Falcon-512 is a post-quantum signature.</p>
   <p class="safety">Testnet only. Not audited. This page makes new testnet words for you. Never paste a real wallet's words here or anywhere.</p>
   </div>
 
-  <p class="label">Six steps on Sepolia</p>
+  <p class="label">Five steps on Sepolia</p>
 
   <section class="card" id="s1">
     <div class="card-h"><span class="num">1</span><h2>Make a new testnet account</h2></div>
@@ -145,6 +146,7 @@
     <details class="own">
       <summary>Came back? Continue with your challenge words</summary>
       <textarea id="resume-words" rows="3" placeholder="The 24 words this page made for you" autocomplete="off" spellcheck="false"></textarea>
+      <p class="warn-t">Only the 24 words this page made. Never a real wallet's words.</p>
       <div class="actions"><button id="resume" class="plain">Continue</button></div>
     </details>
     <dl id="acct-box" class="kv" hidden>
@@ -156,8 +158,9 @@
   <section class="card locked" id="s2">
     <div class="card-h"><span class="num">2</span><h2>Get testnet STRK</h2></div>
     <p class="desc">The new account pays its own fees. Copy the address, then request Sepolia STRK from the official faucet.</p>
-    <p class="desc">You need about <b id="need">5</b> STRK on hand. The whole challenge spends about 3 in fees.</p>
-    <p class="desc">Sepolia STRK has no value.</p>
+    <p class="desc">You need about <b id="need">6</b> STRK on hand. The whole challenge spends about 3 in fees.</p>
+    <p class="desc">The faucet gives 100 STRK a day. Connecting GitHub there is optional. Sepolia STRK has no value.</p>
+    <p class="desc">Keep this tab open. It moves on when the STRK arrives.</p>
     <div class="actions">
       <button id="copy-addr" class="weak" disabled>Copy my address</button>
       <a id="faucet" class="btn" href="https://faucet.starknet.io" target="_blank" rel="noopener">Open the Starknet faucet</a>
@@ -167,7 +170,7 @@
 
   <section class="card locked" id="s3">
     <div class="card-h"><span class="num">3</span><h2>Deploy a plain account</h2></div>
-    <p class="desc">An ordinary OpenZeppelin account with one ECDSA key, like most accounts today.</p>
+    <p class="desc">A plain account with one ECDSA key. This is how accounts sign today.</p>
     <div class="actions"><button id="deploy" disabled>Deploy my account</button></div>
     <div id="deploy-log" class="log">Waiting for testnet STRK.</div>
   </section>
@@ -181,7 +184,7 @@
 
   <section class="card locked" id="s5">
     <div class="card-h"><span class="num">5</span><h2>Prove it</h2></div>
-    <p class="desc">Send 0.01 STRK signed with both keys. Then try ECDSA only, as an attacker would. The account should refuse it.</p>
+    <p class="desc">Send 0.01 STRK to a fixed test address, signed with both keys. Then try ECDSA only, as an attacker would. The account should refuse it.</p>
     <div class="actions">
       <button id="send" disabled>Send with both keys</button>
       <button id="attack" class="weak" disabled>Try ECDSA only</button>
@@ -198,22 +201,22 @@
       <button id="share">Share on X</button>
       <button id="add-me">Add me to the list</button>
     </div>
-    <p>The list is updated once a day. Only migrated Sepolia accounts are shown.</p>
-    <p>Early migrants will be recognized.</p>
+    <p>"Add me" opens a prefilled GitHub issue. You need a GitHub account, and the name you give is public.</p>
+    <p>We add checked accounts to the list by hand. Early migrants will be recognized.</p>
   </section>
 
   <section class="list">
     <h3>Accounts migrated by visitors</h3>
-    <p class="desc">Each one is checked live on Sepolia. Early migrants will be recognized.</p>
+    <p class="desc">Each one is checked live on Sepolia.</p>
     <ol id="list"><li>Loading...</li></ol>
   </section>
 
-  <footer>MIT license. Built on OpenZeppelin cairo-pq-verifiers. The Provably Fast small verifier integration is by Ryan Williams. Testnet only, not audited. <a href="./">Back to the demo</a></footer>
+  <footer>MIT license. Built on OpenZeppelin cairo-pq-verifiers. The Provably Fast small verifier integration is by Ryan Williams. Carlos (Zealynx) reviewed the migratable account. Testnet only, not audited. <a href="./">Back to the demo</a></footer>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/starknet@10.8.0/dist/index.global.min.js"></script>
 <script type="module">
-const { Account, CallData, RpcProvider, Signer, cairo, ec, hash, num, shortString } = window.starknet;
+const { Account, CallData, RpcProvider, Signer, addAddressPadding, cairo, ec, hash, num, shortString } = window.starknet;
 import { falcon512 } from "https://cdn.jsdelivr.net/npm/@noble/post-quantum@0.6.1/falcon.js/+esm";
 import { generateMnemonic, mnemonicToSeedSync, validateMnemonic } from "https://cdn.jsdelivr.net/npm/@scure/bip39@1.6.0/+esm";
 import { wordlist } from "https://cdn.jsdelivr.net/npm/@scure/bip39@1.6.0/wordlists/english.js/+esm";
@@ -238,6 +241,15 @@ const vtx = (h) => `${CONFIG.voyager}/tx/${h}`;
 const short = (a) => `${a.slice(0, 8)}...${a.slice(-6)}`;
 const say = (id, msg, cls) => { const el = $(id); el.innerHTML = msg; el.className = "log " + (cls || ""); };
 const link = (h) => `<a href="${vtx(h)}" target="_blank" rel="noopener">${h}</a>`;
+const gas = (g) => (g === undefined || g === null ? "?" : Number(g).toLocaleString("en-US"));
+// Turns the common RPC failures into a next step; anything else shows the end of the raw message.
+function explain(e) {
+  const m = String(e?.message || e);
+  if (/exceed.*balance|insufficient|balance.*(too )?low|max fee.*exceed|exceeds balance/i.test(m)) return "Not enough STRK for this step. Get more from the faucet, then press the button again.";
+  if (/nonce/i.test(m)) return "The network is still processing the last step. Wait a few seconds and press again.";
+  if (/fetch|network|timeout|ECONN|Failed to fetch|429/i.test(m)) return "Could not reach Sepolia. Wait a moment and press again.";
+  return "Failed:\n" + m.slice(Math.max(0, m.length - 400));
+}
 let keys = null, address = null, falconKey = null, words = null, pollTimer = null, need = 0n;
 const proved = { sent: null, refused: false };
 
@@ -321,7 +333,11 @@ async function balance() {
   const r = await provider.callContract({ contractAddress: CONFIG.strk, entrypoint: "balance_of", calldata: [address] }, "latest");
   return BigInt(r[0]) + (BigInt(r[1] || 0) << 128n);
 }
-async function classAt() { try { return BigInt(await provider.getClassHashAt(address, "latest")); } catch { return null; } }
+// null only when the account does not exist yet; other errors (RPC down) are thrown.
+async function classAt() {
+  try { return BigInt(await provider.getClassHashAt(address, "latest")); }
+  catch (e) { if (/not found|CONTRACT_NOT_FOUND|"code":\s*20\b/i.test(String(e?.message || e))) return null; throw e; }
+}
 async function migrated() {
   try { const r = await provider.callContract({ contractAddress: address, entrypoint: "get_falcon_public_key", calldata: [] }, "latest");
     return JSON.stringify(r.slice(1).map((x) => num.toHex(x))) === JSON.stringify(falconKey); } catch { return false; }
@@ -345,13 +361,15 @@ function showWords(list) {
   $("words-box").hidden = false;
 }
 async function start(seed) {
+  clearInterval(pollTimer);
   keys = deriveKeysFromSeed(seed);
-  address = num.toHex(hash.calculateContractAddressFromHash(keys.ecdsaPublicKey, OZ_CLASS, [keys.ecdsaPublicKey], 0));
+  address = addAddressPadding(num.toHex(hash.calculateContractAddressFromHash(keys.ecdsaPublicKey, OZ_CLASS, [keys.ecdsaPublicKey], 0)));
   falconKey = pack512(ntt(decodePublicKey(keys.falconPublicKey))).map((x) => num.toHex(x));
   $("acct").innerHTML = `<a href="${CONFIG.voyager}/contract/${address}" target="_blank" rel="noopener">${address}</a>`;
   $("acct-box").hidden = false; $("copy-addr").disabled = false;
   done("s1"); unlock("s2", true);
-  await refresh();
+  try { await refresh(); }
+  catch (e) { $("status").innerHTML = '<b class="bad">Could not reach Sepolia.</b> Reload and continue with your words.'; }
 }
 $("make").addEventListener("click", async () => {
   $("make").disabled = true;
@@ -364,9 +382,10 @@ $("make").addEventListener("click", async () => {
 });
 $("resume").addEventListener("click", async () => {
   const m = $("resume-words").value.trim().toLowerCase().split(/\s+/).join(" ");
+  // Only the 24 words this page makes: wallets use 12, and their words must never be pasted here.
+  if (m.split(" ").length !== 24 || !validateMnemonic(m, wordlist)) { $("status").innerHTML = '<b class="bad">Those are not the 24 words this page made.</b>'; $("acct-box").hidden = false; return; }
   $("resume-words").value = "";
-  if (!validateMnemonic(m, wordlist)) { $("status").innerHTML = '<b class="bad">Those are not 24 valid words.</b>'; $("acct-box").hidden = false; return; }
-  words = m; $("make").disabled = true;
+  words = m; $("make").disabled = true; $("words-box").hidden = true;
   await start(mnemonicToSeedSync(m));
 });
 $("copy-words").addEventListener("click", async () => { try { await navigator.clipboard.writeText(words); $("copy-words").textContent = "Copied"; } catch { $("copy-words").textContent = "Select and copy the words above"; } });
@@ -402,7 +421,7 @@ function pollFunds() {
         clearInterval(pollTimer);
         say("fund-log", `Balance ${fmt(b)} STRK. Enough to continue.`, "ok");
         done("s2"); unlock("s3", true); $("deploy").disabled = false; say("deploy-log", "Ready to deploy.");
-      } else say("fund-log", `Balance ${fmt(b)} STRK. Checking every 5 seconds...`);
+      } else say("fund-log", `Balance ${fmt(b)} of about ${Math.ceil(Number(need) / 1e18)} STRK. Checking every 5 seconds...`);
     } catch (e) { say("fund-log", "Could not read the balance. Retrying...", "bad"); }
   };
   check(); pollTimer = setInterval(check, 5000);
@@ -421,7 +440,7 @@ $("deploy").addEventListener("click", async () => {
     say("deploy-log", `Deployed in ${((performance.now() - t0) / 1000).toFixed(1)} s. Fee ${fmt(rc.actual_fee?.amount ?? 0)} STRK.\n${link(r.transaction_hash)}`, "ok");
     $("status").innerHTML = "<b>Deployed.</b> Plain ECDSA account.";
     done("s3"); unlock("s4", true); $("migrate").disabled = false; say("migrate-log", "Ready to migrate.");
-  } catch (e) { const m = String(e.message || e); say("deploy-log", "Failed:\n" + m.slice(Math.max(0, m.length - 400)), "bad"); $("deploy").disabled = false; }
+  } catch (e) { say("deploy-log", explain(e), "bad"); $("deploy").disabled = false; }
 });
 
 // --- step 4 ---
@@ -443,12 +462,12 @@ $("migrate").addEventListener("click", async () => {
     say("migrate-log", `Sent. Waiting for Sepolia...\n${link(r.transaction_hash)}`);
     const rc = await provider.waitForTransaction(r.transaction_hash);
     const ok = await migrated();
-    say("migrate-log", `${ok ? "Migrated" : "Included, but the Falcon key does not match"} in ${((performance.now() - t0) / 1000).toFixed(1)} s. Same address. Fee ${fmt(rc.actual_fee?.amount ?? 0)} STRK, L2 gas ${rc.execution_resources?.l2_gas ?? "?"}.\n${link(r.transaction_hash)}`, ok ? "ok" : "bad");
-    if (!ok) return;
+    if (!ok) { say("migrate-log", `The transaction was included, but the account does not show your Falcon key.\n${link(r.transaction_hash)}`, "bad"); return; }
+    say("migrate-log", `Migrated in ${((performance.now() - t0) / 1000).toFixed(1)} s. Same address. Fee ${fmt(rc.actual_fee?.amount ?? 0)} STRK, L2 gas ${gas(rc.execution_resources?.l2_gas)}.\n${link(r.transaction_hash)}`, "ok");
     proved.migrationTx = r.transaction_hash; proved.migratedAt = new Date().toISOString();
     $("status").innerHTML = '<b class="ok">Migrated.</b> ECDSA + Falcon-512.';
     done("s4"); unlock("s5", true); $("send").disabled = false; $("attack").disabled = false; say("prove-log", "Ready.");
-  } catch (e) { const m = String(e.message || e); say("migrate-log", "Failed:\n" + m.slice(Math.max(0, m.length - 400)), "bad"); $("migrate").disabled = false; }
+  } catch (e) { say("migrate-log", explain(e), "bad"); $("migrate").disabled = false; }
 });
 
 // --- step 5 ---
@@ -465,36 +484,38 @@ function maybeWin() {
   $("win-voyager").href = `${CONFIG.voyager}/contract/${address}`;
   $("s6").hidden = false; $("s6").scrollIntoView({ behavior: "smooth", block: "center" });
 }
+const busy = (on) => { $("send").disabled = on || !!proved.sent; $("attack").disabled = on; };
 $("send").addEventListener("click", async () => {
-  $("send").disabled = true;
+  busy(true);
   try {
     say("prove-log", "Signing with ECDSA + Falcon-512 in this tab and sending...");
     const t0 = performance.now();
     const r = await send(true);
     say("prove-log", `Sent. Waiting for Sepolia...\n${link(r.transaction_hash)}`);
     const rc = await provider.waitForTransaction(r.transaction_hash);
+    if (rc.execution_status && rc.execution_status !== "SUCCEEDED") throw new Error(`reverted: ${rc.revert_reason || rc.execution_status}`);
     proved.sent = r.transaction_hash;
-    say("prove-log", `${rc.execution_status || "ACCEPTED"} in ${((performance.now() - t0) / 1000).toFixed(1)} s with both signatures. Fee ${fmt(rc.actual_fee?.amount ?? 0)} STRK.\n${link(r.transaction_hash)}\nNow try ECDSA only.`, "ok");
+    say("prove-log", `Succeeded in ${((performance.now() - t0) / 1000).toFixed(1)} s with both signatures. Fee ${fmt(rc.actual_fee?.amount ?? 0)} STRK.\n${link(r.transaction_hash)}\nNow try ECDSA only.`, "ok");
     maybeWin();
-  } catch (e) { const m = String(e.message || e); say("prove-log", "Failed:\n" + m.slice(Math.max(0, m.length - 400)), "bad"); }
-  finally { $("send").disabled = false; }
+  } catch (e) { say("prove-log", explain(e), "bad"); }
+  finally { busy(false); }
 });
 $("attack").addEventListener("click", async () => {
-  $("attack").disabled = true;
+  busy(true);
   try { say("prove-log", "Sending with the ECDSA signature only..."); const r = await send(false); say("prove-log", `Unexpected: accepted ${link(r.transaction_hash)}`, "bad"); }
   catch (e) {
     const m = String(e.message || e), tail = m.slice(m.lastIndexOf("\n") + 1).slice(0, 300);
     if (/validate/i.test(m) && /panicked|invalid signature/i.test(m)) {
       proved.refused = true;
-      say("prove-log", "Refused, as it should be. The ECDSA signature alone is not enough now.\nNothing was sent, so there is no fee.", "ok");
+      say("prove-log", "Refused, as it should be. The ECDSA signature alone is not enough now.\nThe network rejected it before it ran, so there is no fee.", "ok");
       maybeWin();
-    } else say("prove-log", "Not sent, for a reason unrelated to the signature check:\n" + tail, "bad");
+    } else say("prove-log", "Not refused by the signature check. Something else failed:\n" + tail, "bad");
   }
-  finally { $("attack").disabled = false; }
+  finally { busy(false); }
 });
 
 // --- step 6 ---
-const clean = (s) => s.replace(/[^\w @.\-]/g, "").trim().slice(0, 40);
+const clean = (s) => s.replace(/[^\p{L}\p{N} @._\-]/gu, "").trim().slice(0, 40);
 $("share").addEventListener("click", () => {
   const text = `I moved a Starknet Sepolia account to ECDSA + Falcon-512 signatures. Same address.\nTry it: ${PAGE}\n${CONFIG.voyager}/contract/${address}\n#${TAG}`;
   window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}`, "_blank", "noopener");
@@ -513,7 +534,9 @@ async function loadList() {
     const rows = await (await fetch("migrated.json", { cache: "no-store" })).json();
     if (!rows.length) { ol.innerHTML = "<li>No one yet. Be the first on the list.</li>"; return; }
     ol.innerHTML = "";
-    for (const row of rows) {
+    rows.sort((a, b) => (a.n || 0) - (b.n || 0));
+    // live checks for the first 50 rows only, to stay gentle on the public RPC
+    for (const [i, row] of rows.entries()) {
       const li = document.createElement("li");
       const name = document.createElement("span"); name.textContent = row.name || "Anonymous";
       const a = document.createElement("a"); a.href = `${CONFIG.voyager}/contract/${row.address}`; a.target = "_blank"; a.rel = "noopener";
@@ -521,6 +544,7 @@ async function loadList() {
       if (row.migratedAt) name.textContent += `, ${row.migratedAt.slice(0, 10)}`;
       const right = document.createElement("span"); right.append(a, document.createTextNode(" checking..."));
       li.append(name, right); ol.append(li);
+      if (i >= 50) { right.lastChild.textContent = ""; continue; }
       provider.callContract({ contractAddress: row.address, entrypoint: "is_falcon_registered", calldata: [] }, "latest")
         .then((r) => { right.lastChild.textContent = BigInt(r[0]) ? " migrated" : " not migrated"; }, () => { right.lastChild.textContent = " not found"; });
     }
