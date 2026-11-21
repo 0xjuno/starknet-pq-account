@@ -6,6 +6,22 @@ classification applied to every account that delegates BTC in Starknet staking.
 
 Experimental, unaudited, testnet only. Nothing here touches mainnet funds.
 
+## Weekly coverage board
+
+[0xjuno.github.io/starknet-pq-account/coverage](https://0xjuno.github.io/starknet-pq-account/coverage/)
+shows the two mainnet measurements below over time: the share of delegated BTC in migratable
+accounts, and the share of recent senders on a migratable class.
+`.github/workflows/coverage.yml` runs the scripts every Monday against the public RPC node (no
+key, no secret), and `scripts/coverage_gate.mjs` lets the aggregate JSON files be committed only
+if both measurements are present, the sample is not thin, and no share moved more than 5
+percentage points against the last published point with the same definition; otherwise the
+workflow opens an issue and publishes nothing. `scripts/coverage_data.mjs` turns
+`signer/survey/*.json` into `docs/coverage/data/history.json`, the only file the page reads.
+
+From 2026-11-21 the sender sample uses a fixed 24 hour window (defined in its section below) so
+that weekly points compare. The two earlier samples used consecutive blocks over under an hour
+and are shown separately on the board.
+
 ## Sepolia: one real account per wallet class seen on mainnet
 
 `signer/wallet_migrate_demo.mjs` creates fresh words for each wallet, derives the classical key
@@ -93,6 +109,41 @@ unique senders.
 The two samples differ by three points; read them as "close to nine in ten senders", not as a
 precise share.
 
+### 24 hour window, from 2026-11-21
+
+From 2026-11-21 the sample is defined by time rather than by count, so that weekly points
+compare. `signer/mainnet_survey.mjs --hours 24` takes the 24 hours that end at the latest block,
+reads 2,000 evenly spaced blocks of that window (one in every 25 or 26, about every 43 seconds,
+close to the 1,954 consecutive blocks of the November 16 sample), collects every unique INVOKE
+sender in those blocks, and inspects at most 400 of them, picked at an even stride over first
+appearance so the inspected set spans the whole day. The aggregate records the window's blocks
+and times, how many sample blocks were planned and read, how many senders were seen and how many
+inspected, and how many inspections failed on the RPC node.
+
+Any sample of blocks catches frequent senders with certainty and one-time senders only in
+proportion to the blocks read, so it leans toward bots and market makers more than a consecutive
+walk of the same length does, and fewer sample blocks lean further. The shares below are
+therefore lower than the two consecutive samples; compare weekly points with each other, not
+with the earlier two.
+
+On 2026-11-21
+([`signer/survey/mainnet-summary-2026-11-21.json`](../../signer/survey/mainnet-summary-2026-11-21.json)):
+window blocks 18,259,148 to 18,310,247 (2026-11-20 11:21 to 2026-11-21 11:21 UTC), 288 sample
+blocks read, 874 INVOKE transactions in them, 191 unique senders, all 191 inspected. This first
+point read 288 blocks (one every five minutes) rather than 2,000: a 2,000-block pass the same day
+saw 527 senders and inspected 400, but the public node started refusing `starknet_call` part
+way through ("too many requests per second", 84 of 400 inspections), so that pass is not
+published and the retry logic now waits that refusal out.
+
+- 142 of 191 senders (74.3%) use a class this kit migrates; they sent 82.7% of the INVOKE
+  transactions in the sampled blocks. None has an Argent guardian.
+- 136 of 191 (71.2%) are on the eleven classes migrated on Sepolia.
+- Not covered (49): 25 accounts of other classes, 21 fixed-key accounts (no self-upgrade entry
+  point), 3 Cairo 0 accounts.
+
+By class: Argent 0.4.0 93, Argent 0.3.0 29, other 25, fixed-key 21, OpenZeppelin-style 8,
+Braavos 1.0.0 5, Braavos 1.2.0 3, Cairo 0 3, Argent 0.5.0 2, Argent 0.3.1 1, Braavos 1.1.0 1.
+
 ## Mainnet: BTC staked on Starknet
 
 `signer/btc_staking_coverage.mjs` lists every BTC delegation pool of the staking contract
@@ -100,9 +151,25 @@ precise share.
 pools (`NewPoolMember` events), each member's current delegated amount
 (`get_pool_member_info_v1`), and classifies each delegating account with `inspectAccount`.
 Read-only. On a public RPC node the pool scan from genesis can stall, so
-`signer/btc_pools_update.mjs` extends a cached pool list from its last block instead.
+`signer/btc_pools_update.mjs` extends a cached pool list from its last block instead, and the
+member scan caches its position (`btc-members-scan.json`) so a later run reads only the blocks
+since. Both caches hold public on-chain data only.
 
-On 2026-11-16
+On 2026-11-21
+([`signer/survey/btc-staking-coverage-2026-11-21.json`](../../signer/survey/btc-staking-coverage-2026-11-21.json),
+member scan to block 18,308,978): 485 BTC pools, 884 delegating accounts, 686.0 BTC delegated
+(SolvBTC 476.2, WBTC 172.4, strkBTC 31.7, tBTC 5.2, LBTC 0.3).
+
+- 631.1 BTC (92.0%) sits in 785 accounts this kit migrates today; 611.5 BTC of it in Argent
+  0.4.0 accounts.
+- The ten largest delegating accounts hold 501.5 BTC (73.1%); all ten are Argent 0.4.0 accounts
+  that migrate with one `upgrade` call. Of the 832 accounts delegating under 1 BTC, 755 (91%)
+  can migrate.
+- Not covered: 42.1 BTC in accounts of other classes (likely contracts rather than personal
+  wallets; unconfirmed), 11.9 BTC in Braavos accounts with a hardware or passkey signer,
+  0.9 BTC in an Argent-based class under another name.
+
+Earlier measurement, same method, on 2026-11-16
 ([`signer/survey/btc-staking-coverage-2026-11-16.json`](../../signer/survey/btc-staking-coverage-2026-11-16.json)):
 485 BTC pools, 885 delegating accounts, 686.2 BTC delegated (SolvBTC 476.2, WBTC 172.2,
 strkBTC 32.1, tBTC 5.3, LBTC 0.3).

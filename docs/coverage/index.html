@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>starknet-pq-account coverage board</title>
+<meta name="description" content="Weekly read-only measurement of how much of Starknet sits in accounts that can move to post-quantum signatures in place today.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<style>
+  :root {
+    --ink:#191f28; --body:#333d4b; --sub:#4e5968; --mute:#6b7684; --faint:#8b95a1; --line:#e5e8eb;
+    --bg:#f2f4f6; --well:#f2f4f6; --card:#fff;
+    --blue:#3182f6; --blue-soft:#e8f3ff; --blue-ink:#1957c2;
+    --green:#0e9f5b; --red:#e5484d; --amber:#b45f00;
+    --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.6 "Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif; letter-spacing:-0.005em; }
+  a { color:var(--blue); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  p { margin:0; }
+
+  .top { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--line); }
+  .top-in { max-width:760px; margin:0 auto; padding:14px 24px; display:flex; align-items:center; gap:12px; }
+  .brand { display:flex; align-items:center; gap:10px; color:var(--ink); font-weight:700; font-size:16px; }
+  .brand:hover { text-decoration:none; }
+  .brand svg { width:28px; height:28px; display:block; }
+  .top nav { margin-left:auto; display:flex; align-items:center; gap:8px; }
+  .pill { display:inline-block; padding:4px 10px; border-radius:999px; background:var(--bg); color:var(--sub); font-size:13px; font-weight:600; white-space:nowrap; }
+  .pill.show-s { display:none; }
+  .top nav a { padding:7px 14px; border-radius:999px; background:var(--ink); color:#fff; font-size:14px; font-weight:600; }
+  .top nav a:hover { background:#000; text-decoration:none; }
+
+  .wrap { max-width:760px; margin:0 auto; padding:56px 24px 120px; }
+  .hero { padding:8px 4px 0; }
+  .eyebrow { display:inline-block; margin:0 0 14px; padding:5px 12px; border-radius:999px; background:var(--blue); color:#fff; font-size:14px; font-weight:700; }
+  h1 { margin:0; font-size:40px; line-height:1.28; letter-spacing:-0.03em; font-weight:800; color:var(--ink); }
+  h1 em { font-style:normal; color:var(--blue); }
+  .lead { margin:20px 0 0; font-size:19px; line-height:1.6; color:var(--body); }
+  .lead + .lead { margin-top:10px; font-size:16px; color:var(--sub); }
+
+  .stats { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:36px; }
+  .stat { padding:24px 22px; border-radius:20px; background:var(--card); }
+  .stat .lbl { color:var(--sub); font-size:15px; font-weight:600; line-height:1.4; }
+  .stat .val { display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; margin-top:8px; }
+  .stat b { font-size:44px; line-height:1.1; letter-spacing:-0.03em; font-weight:800; color:var(--blue); }
+  .stat .delta { font-size:15px; font-weight:700; color:var(--mute); white-space:nowrap; }
+  .stat .delta.up { color:var(--green); } .stat .delta.down { color:var(--red); }
+  .stat .sub { margin-top:10px; color:var(--sub); font-size:14px; line-height:1.55; }
+  .stat .sub span { display:block; }
+
+  .label { margin:56px 4px 12px; color:var(--sub); font-size:15px; font-weight:700; }
+  .card { margin-top:12px; padding:30px 28px; border-radius:24px; background:var(--card); }
+  h2 { margin:0; font-size:22px; line-height:1.4; letter-spacing:-0.02em; font-weight:800; color:var(--ink); }
+  .desc { margin-top:8px; color:var(--body); font-size:16px; line-height:1.65; }
+  .note { margin-top:12px; color:var(--mute); font-size:14px; line-height:1.6; }
+
+  .plot { position:relative; margin-top:18px; }
+  .plot svg { display:block; width:100%; height:auto; overflow:visible; }
+  .plot .grid line { stroke:var(--line); stroke-width:1; }
+  .plot .axis text { fill:var(--mute); font-size:12px; font-variant-numeric:tabular-nums; }
+  .plot .series path { fill:none; stroke:var(--blue); stroke-width:2; stroke-linejoin:round; stroke-linecap:round; }
+  .plot .ring { fill:#fff; }
+  .plot .pt { fill:var(--blue); stroke:var(--blue); stroke-width:2; cursor:pointer; }
+  .plot .pt.alt { fill:#fff; }
+  .plot .pt:focus { outline:none; stroke:var(--ink); }
+  .plot .hit { fill:transparent; }
+  .plot .end text { fill:var(--ink); font-size:13px; font-weight:700; }
+  .plot .hair { stroke:var(--faint); stroke-width:1; stroke-dasharray:3 3; }
+  .tip { position:absolute; z-index:3; pointer-events:none; padding:10px 12px; border-radius:12px; background:var(--ink); color:#fff; font-size:13px; line-height:1.5; white-space:nowrap; transform:translate(-50%,-100%); margin-top:-12px; }
+  .tip b { display:block; font-size:16px; font-weight:800; }
+  .tip span { color:#c9d1dc; }
+  .key { margin-top:10px; display:flex; gap:18px; flex-wrap:wrap; color:var(--sub); font-size:13px; font-weight:600; }
+  .key i { display:inline-block; width:10px; height:10px; border-radius:50%; border:2px solid var(--blue); background:var(--blue); margin-right:7px; vertical-align:-1px; }
+  .key i.alt { background:#fff; }
+
+  table { width:100%; margin-top:18px; border-collapse:collapse; font-size:14px; }
+  th, td { padding:10px 8px; text-align:left; border-top:1px solid var(--line); vertical-align:top; }
+  th { color:var(--sub); font-weight:600; border-top:0; }
+  td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  td.n b { font-weight:800; color:var(--ink); }
+  .tscroll { overflow-x:auto; }
+
+  .why { margin:18px 0 0; padding:16px 18px; border-radius:16px; background:var(--well); }
+  .why .t { color:var(--sub); font-size:13px; font-weight:700; margin-bottom:6px; }
+  .why ul { margin:0; padding-left:18px; color:var(--body); font-size:14px; line-height:1.6; }
+
+  .defs { display:grid; gap:12px; }
+  .defs .card { margin-top:0; }
+  .defs h3 { margin:0 0 6px; font-size:18px; font-weight:800; letter-spacing:-0.01em; }
+  .defs p { color:var(--body); font-size:15px; line-height:1.65; }
+  .defs p + p { margin-top:8px; }
+  code { font:13px/1.5 var(--mono); background:var(--well); padding:1px 6px; border-radius:6px; color:var(--ink); }
+
+  .links { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .links a { display:block; padding:18px 20px; border-radius:16px; background:var(--well); color:var(--ink); }
+  .links a:hover { background:#e8ebee; text-decoration:none; }
+  .links b { display:block; font-size:16px; font-weight:700; }
+  .links b::after { content:" \2192"; color:var(--blue); }
+  .links span { display:block; margin-top:2px; color:var(--sub); font-size:14px; }
+
+  .status { margin-top:12px; padding:16px 20px; border-radius:16px; background:#fff4e5; color:var(--amber); font-size:15px; font-weight:600; }
+  footer { margin-top:40px; padding:0 4px; color:var(--sub); font-size:14px; line-height:1.7; }
+
+  @media (max-width:680px) {
+    body { font-size:16px; }
+    .top-in { padding:12px 16px; }
+    .top .pill.hide-s { display:none; }
+    .top .pill.show-s { display:inline-block; }
+    .brand { white-space:nowrap; }
+    .hs { display:none; }
+    .wrap { padding:32px 12px 72px; }
+    .hero { padding:8px 6px 0; }
+    h1 { font-size:30px; }
+    .lead { font-size:17px; }
+    .stats { grid-template-columns:1fr; gap:8px; margin-top:26px; }
+    .stat { padding:20px 18px; }
+    .stat b { font-size:38px; }
+    .label { margin:40px 8px 10px; }
+    .card { padding:22px 16px; border-radius:20px; }
+    h2 { font-size:20px; }
+    th, td { padding:9px 6px; }
+    .links { grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+<header class="top"><div class="top-in">
+  <a class="brand" href="https://github.com/0xjuno/starknet-pq-account" target="_blank" rel="noopener">
+    <svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="120" fill="#191f28"/><g transform="translate(256,256) scale(0.88) translate(-256,-256) translate(-6,-6)"><circle cx="220" cy="220" r="120" fill="none" stroke="#f2f4f6" stroke-width="32"/><g fill="#8b95a1"><circle cx="365" cy="305" r="16"/><circle cx="425" cy="305" r="16"/><circle cx="305" cy="365" r="16"/><circle cx="365" cy="365" r="16"/><circle cx="425" cy="365" r="16"/><circle cx="305" cy="425" r="16"/><circle cx="365" cy="425" r="16"/><circle cx="425" cy="425" r="16"/></g><circle cx="304.85" cy="304.85" r="30" fill="#191f28"/><circle cx="304.85" cy="304.85" r="22" fill="#3182f6"/></g></svg>
+    starknet-pq-account
+  </a>
+  <nav>
+    <span class="pill hide-s">Mainnet, read-only</span>
+    <span class="pill show-s">Mainnet</span>
+    <span class="pill hide-s">Weekly</span>
+    <a href="https://github.com/0xjuno/starknet-pq-account" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+</div></header>
+
+<main class="wrap">
+  <div class="hero">
+    <p class="eyebrow">Coverage board</p>
+    <h1>How much of Starknet could move to <em>post-quantum signatures</em> today</h1>
+    <p class="lead">Two read-only measurements of mainnet, repeated weekly: the BTC delegated in staking, and the accounts that sent transactions in the last 24 hours. Each account is classified by the same <code>inspectAccount</code> check the kit runs before a migration.</p>
+    <p class="lead">Only aggregates are published. No account is touched.</p>
+
+    <div class="stats">
+      <div class="stat" id="stat-btc">
+        <div class="lbl">BTC delegated in accounts that can move today</div>
+        <div class="val"><b>..</b><span class="delta"></span></div>
+        <div class="sub"></div>
+      </div>
+      <div class="stat" id="stat-senders">
+        <div class="lbl">Accounts active in the last 24 hours that can move today</div>
+        <div class="val"><b>..</b><span class="delta"></span></div>
+        <div class="sub"></div>
+      </div>
+    </div>
+    <div class="status" id="status" hidden></div>
+  </div>
+
+  <p class="label">BTC delegated in Starknet staking</p>
+  <section class="card">
+    <h2>Share of delegated BTC in migratable accounts</h2>
+    <p class="desc">Every BTC delegation pool of the staking contract, every member, each member's current delegated amount, and the class of each delegating account. Weighted by BTC, so the ten largest delegators matter most.</p>
+    <div class="plot" id="plot-btc"></div>
+    <div class="tscroll"><table id="table-btc">
+      <thead><tr><th>Measured</th><th class="n">Share</th><th class="n">Migratable BTC</th><th class="n hs">Delegated BTC</th><th class="n hs">Accounts</th><th>Data</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <div class="why" id="why-btc"><div class="t">Not covered in the latest measurement</div><ul></ul></div>
+  </section>
+
+  <p class="label">Accounts active on mainnet</p>
+  <section class="card">
+    <h2>Share of recent senders on a migratable class</h2>
+    <p class="desc">Unique senders of INVOKE transactions in the 24 hours before the measurement, classified one by one. Counted per account, so it shows which wallet classes are in use, not how much value they hold.</p>
+    <div class="plot" id="plot-senders"></div>
+    <div class="key"><span><i></i>24 hour window, sampled blocks (current definition)</span><span><i class="alt"></i>Consecutive blocks, under one hour (earlier samples)</span></div>
+    <div class="tscroll"><table id="table-senders">
+      <thead><tr><th>Measured</th><th class="n">Share</th><th class="n">Inspected</th><th class="hs">Sample</th><th>Data</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <div class="why" id="why-senders"><div class="t">Not covered in the latest measurement</div><ul></ul></div>
+  </section>
+
+  <p class="label">Definitions</p>
+  <div class="defs">
+    <section class="card">
+      <h3>BTC delegated in migratable accounts</h3>
+      <p><code>signer/btc_staking_coverage.mjs</code> lists the BTC delegation pools of the staking contract (<code>NewDelegationPool</code> events for WBTC, tBTC, SolvBTC, LBTC and strkBTC), every member of those pools (<code>NewPoolMember</code> events), each member's current delegated amount (<code>get_pool_member_info_v1</code>), and classifies each delegating account with <code>inspectAccount</code>. The share is migratable BTC over all delegated BTC at the time of the run.</p>
+    </section>
+    <section class="card">
+      <h3>Accounts active in the last 24 hours</h3>
+      <p><code>signer/mainnet_survey.mjs --hours 24</code> takes the 24 hours that end at the latest block, reads 2,000 evenly spaced blocks of that window (one in every 25 or 26, about every 43 seconds, close to the number of blocks the earlier samples read), collects every unique INVOKE sender in them, and inspects at most 400 of those senders, picked at an even stride over their first appearance so the inspected set spans the whole day. The share is migratable senders over inspected senders. Like any sample of blocks, it catches frequent senders with certainty and one-time senders in proportion to the blocks read, so it leans toward bots and market makers. Each point's table row says how many blocks it read; the first point (November 21, 2026) read 288 because the public node refused calls during the 2,000-block pass that day (details in wallet-coverage.md).</p>
+      <p>The two earlier samples (October 19 and November 16, 2026) used a different definition: consecutive blocks back from the latest until 400 unique senders were seen, which covered under one hour each. They are shown hollow and are not compared with the 24 hour points.</p>
+    </section>
+    <section class="card">
+      <h3>What "can move today" means</h3>
+      <p>The account's class has a self-upgrade path this kit implements (Argent 0.3.0 and later, Braavos 1.0.0 and later with a single STARK signer, OpenZeppelin), and nothing on the account blocks it: no second owner, no hardware or passkey signer, no multisig, no storage the migration writes already in use. An Argent guardian does not block, but its co-signature is needed. Details and the Sepolia transactions for each class are in <a href="https://github.com/0xjuno/starknet-pq-account/blob/main/contracts/docs/wallet-coverage.md" target="_blank" rel="noopener">wallet-coverage.md</a>.</p>
+    </section>
+    <section class="card">
+      <h3>How it is published</h3>
+      <p>A GitHub Actions workflow (<code>.github/workflows/coverage.yml</code>) runs the three scripts every Monday against a public RPC node, with no key or secret. It commits only the aggregate JSON files, and only if <code>scripts/coverage_gate.mjs</code> passes: both measurements present, the sample not thin, and no share moved more than 5 percentage points against the last published point with the same definition. Otherwise it opens an issue and publishes nothing.</p>
+    </section>
+  </div>
+
+  <p class="label">Read more</p>
+  <section class="card">
+    <div class="links">
+      <a href="https://github.com/0xjuno/starknet-pq-account/tree/main/signer/survey" target="_blank" rel="noopener"><b>Aggregate JSON files</b><span>signer/survey, one file per measurement</span></a>
+      <a href="https://github.com/0xjuno/starknet-pq-account/blob/main/contracts/docs/wallet-coverage.md" target="_blank" rel="noopener"><b>Wallet coverage</b><span>Method, limits, per-class Sepolia transactions</span></a>
+      <a href="https://github.com/0xjuno/starknet-pq-account/blob/main/.github/workflows/coverage.yml" target="_blank" rel="noopener"><b>Weekly workflow</b><span>Scripts, cache, gate, what gets committed</span></a>
+      <a href="../" rel="noopener"><b>Testnet demo</b><span>Move an account and sign with both keys on Sepolia</span></a>
+    </div>
+  </section>
+
+  <footer>MIT license. Measurements are read-only calls to a public Starknet mainnet RPC node; nothing here touches any account. Testnet only, not audited.</footer>
+</main>
+
+<script>
+(async () => {
+  const $ = (s, el) => (el || document).querySelector(s);
+  const text = (el, s) => { el.textContent = s; return el; };
+  const fmtPct = (v) => `${Number(v).toFixed(1)}%`;
+  const fmtBtc = (v) => Number(v).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const fmtInt = (v) => Number(v).toLocaleString("en-US");
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const shortDate = (d) => { const [y, m, day] = d.split("-").map(Number); return `${MONTHS[m - 1]} ${day}`; };
+  const longDate = (d) => { const [y, m, day] = d.split("-").map(Number); return `${MONTHS[m - 1]} ${day}, ${y}`; };
+  const utc = (iso) => iso ? iso.replace("T", " ").slice(0, 16) + " UTC" : "";
+  const raw = (file) => `https://github.com/0xjuno/starknet-pq-account/blob/main/${file}`;
+
+  let h;
+  try {
+    const r = await fetch("data/history.json", { cache: "no-store" });
+    if (!r.ok) throw new Error(`${r.status}`);
+    h = await r.json();
+  } catch (e) {
+    const s = $("#status"); s.hidden = false;
+    text(s, `Could not load data/history.json (${e.message}). The board needs to be served over HTTP.`);
+    return;
+  }
+  const btc = h.btc.slice().sort((a, b) => a.date.localeCompare(b.date));
+  const senders = h.senders.slice().sort((a, b) => a.date.localeCompare(b.date));
+  const lastBtc = btc[btc.length - 1], prevBtc = btc[btc.length - 2];
+  const windowed = senders.filter((p) => p.method === "window-sampled");
+  const lastS = senders[senders.length - 1];
+  const prevS = windowed.length >= 2 && lastS.method === "window-sampled" ? windowed[windowed.length - 2] : null;
+
+  function delta(el, cur, prev, sameDef) {
+    if (!prev) { text(el, sameDef === false ? "first point with this definition" : ""); el.className = "delta"; return; }
+    const d = Number((cur.share - prev.share).toFixed(1));
+    el.className = "delta " + (d > 0 ? "up" : d < 0 ? "down" : "");
+    text(el, `${d > 0 ? "+" : ""}${d.toFixed(1)} pts since ${shortDate(prev.date)}`);
+  }
+  // Stat tiles
+  if (lastBtc) {
+    const s = $("#stat-btc");
+    text($("b", s), fmtPct(lastBtc.share));
+    delta($(".delta", s), lastBtc, prevBtc);
+    const sub = $(".sub", s); sub.replaceChildren();
+    sub.append(text(document.createElement("span"), `${fmtBtc(lastBtc.migratableBtc)} of ${fmtBtc(lastBtc.stakedBtc)} BTC, ${fmtInt(lastBtc.delegatorAccounts)} delegating accounts`));
+    sub.append(text(document.createElement("span"), `Measured ${longDate(lastBtc.date)}, ${utc(lastBtc.takenAt)}`));
+  }
+  if (lastS) {
+    const s = $("#stat-senders");
+    text($("b", s), fmtPct(lastS.share));
+    delta($(".delta", s), lastS, prevS, lastS.method === "window-sampled" && windowed.length < 2 ? false : undefined);
+    const sub = $(".sub", s); sub.replaceChildren();
+    const sample = lastS.method === "window-sampled"
+      ? `${fmtInt(lastS.migratable)} of ${fmtInt(lastS.inspected)} inspected senders, from ${fmtInt(lastS.sampledBlocks.uniqueSenders)} seen in ${fmtInt(lastS.sampledBlocks.read)} sampled blocks`
+      : `${fmtInt(lastS.migratable)} of ${fmtInt(lastS.inspected)} senders in ${lastS.hours} h of consecutive blocks (earlier definition)`;
+    sub.append(text(document.createElement("span"), sample));
+    sub.append(text(document.createElement("span"), `Measured ${longDate(lastS.date)}, ${utc(lastS.takenAt)}`));
+  }
+
+  // Line chart: one series, hover crosshair, focusable points, direct label on the last point.
+  // The viewBox width follows the host, so axis text stays 12px on a phone instead of shrinking.
+  function chart(host, points, tipFor) {
+    host.replaceChildren();
+    if (!points.length) { text(host, "No measurements yet."); return; }
+    const W = Math.max(300, Math.round(host.clientWidth || 640)), H = 230, L = 44, R = 24, T = 22, B = 34;
+    const pw = W - L - R, ph = H - T - B;
+    const shares = points.map((p) => p.share);
+    let lo = Math.floor((Math.min(...shares) - 3) / 5) * 5, hi = Math.min(100, Math.ceil((Math.max(...shares) + 3) / 5) * 5);
+    if (hi - lo < 10) { lo = Math.max(0, hi - 10); }
+    const times = points.map((p) => Date.parse(p.takenAt || p.date));
+    let t0 = Math.min(...times), t1 = Math.max(...times);
+    const pad = Math.max((t1 - t0) * 0.06, 86400e3 * 2);
+    t0 -= pad; t1 += pad;
+    const x = (t) => L + ((t - t0) / (t1 - t0)) * pw;
+    const y = (v) => T + ((hi - v) / (hi - lo)) * ph;
+    const NS = "http://www.w3.org/2000/svg";
+    const el = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v); (parent || svg).append(n); return n; };
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", `Share over time, ${points.length} measurements, latest ${fmtPct(points[points.length - 1].share)}`);
+    const grid = el("g", { class: "grid" }), axis = el("g", { class: "axis" });
+    for (let v = lo; v <= hi; v += 5) {
+      el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v) }, grid);
+      const t = el("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" }, axis); t.textContent = `${v}%`;
+    }
+    // Date labels: drop one that would sit within 48px of its neighbour; the later date wins.
+    const labels = [];
+    points.forEach((p, i) => { const lx = x(times[i]); if (labels.length && lx - labels[labels.length - 1].x < 48) labels.pop(); labels.push({ x: lx, d: p.date }); });
+    for (const l of labels) { const t = el("text", { x: l.x, y: H - 10, "text-anchor": "middle" }, axis); t.textContent = shortDate(l.d); }
+    const hair = el("line", { class: "hair", x1: 0, x2: 0, y1: T, y2: T + ph, visibility: "hidden" });
+    const series = el("g", { class: "series" });
+    // The line joins consecutive points of the same definition only; a change of method starts a new segment.
+    const method = (p) => p.method || "same";
+    el("path", { d: points.map((p, i) => `${i && method(p) === method(points[i - 1]) ? "L" : "M"}${x(times[i]).toFixed(1)} ${y(p.share).toFixed(1)}`).join(" ") }, series);
+    const tip = document.createElement("div"); tip.className = "tip"; tip.hidden = true;
+    const show = (i) => {
+      const p = points[i];
+      tip.replaceChildren();
+      tip.append(text(document.createElement("b"), fmtPct(p.share)));
+      for (const line of tipFor(p)) tip.append(text(document.createElement("span"), line), document.createElement("br"));
+      tip.hidden = false;
+      const box = host.getBoundingClientRect(), sb = svg.getBoundingClientRect();
+      const k = sb.width / W;
+      let left = (x(times[i]) * k) + (sb.left - box.left);
+      tip.style.left = `${Math.max(90, Math.min(box.width - 90, left))}px`;
+      tip.style.top = `${(y(p.share) * k) + (sb.top - box.top)}px`;
+      hair.setAttribute("x1", x(times[i])); hair.setAttribute("x2", x(times[i])); hair.setAttribute("visibility", "visible");
+    };
+    const hide = () => { tip.hidden = true; hair.setAttribute("visibility", "hidden"); };
+    points.forEach((p, i) => {
+      el("circle", { class: "ring", cx: x(times[i]), cy: y(p.share), r: 8 });
+      const c = el("circle", { class: "pt" + (p.method && p.method !== "window-sampled" ? " alt" : ""), cx: x(times[i]), cy: y(p.share), r: 5, tabindex: 0, role: "button" });
+      c.setAttribute("aria-label", `${longDate(p.date)}: ${fmtPct(p.share)}`);
+      c.addEventListener("focus", () => show(i)); c.addEventListener("blur", hide);
+      const hit = el("circle", { class: "hit", cx: x(times[i]), cy: y(p.share), r: 16 });
+      hit.addEventListener("pointerenter", () => show(i));
+    });
+    const last = points.length - 1, lx = x(times[last]), ly = y(points[last].share);
+    const end = el("g", { class: "end" });
+    const lt = el("text", { x: Math.min(lx, W - R - 4), y: ly - 14, "text-anchor": lx > W - R - 60 ? "end" : "middle" }, end); lt.textContent = fmtPct(points[last].share);
+    const overlay = el("rect", { x: L, y: T, width: pw, height: ph, fill: "transparent" });
+    overlay.addEventListener("pointermove", (e) => {
+      const sb = svg.getBoundingClientRect(); const px = ((e.clientX - sb.left) / sb.width) * W;
+      let best = 0; points.forEach((p, i) => { if (Math.abs(x(times[i]) - px) < Math.abs(x(times[best]) - px)) best = i; });
+      show(best);
+    });
+    svg.addEventListener("pointerleave", hide);
+    host.append(svg, tip);
+  }
+  const draw = () => {
+    chart($("#plot-btc"), btc, (p) => [`${fmtBtc(p.migratableBtc)} of ${fmtBtc(p.stakedBtc)} BTC`, `${fmtInt(p.delegatorAccounts)} accounts, ${longDate(p.date)}`]);
+    chart($("#plot-senders"), senders, (p) => [
+      p.method === "window-sampled" ? `${fmtInt(p.migratable)} of ${fmtInt(p.inspected)} inspected, 24 h window` : `${fmtInt(p.migratable)} of ${fmtInt(p.inspected)}, ${p.hours} h consecutive`,
+      longDate(p.date),
+    ]);
+  };
+  draw();
+  let resizeTimer;
+  addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(draw, 150); });
+
+  // Tables, newest first
+  const row = (cells) => { const tr = document.createElement("tr"); for (const c of cells) tr.append(c); return tr; };
+  const td = (s, cls) => { const d = document.createElement("td"); if (cls) d.className = cls; if (s instanceof Node) d.append(s); else d.textContent = s; return d; };
+  const strong = (s) => text(document.createElement("b"), s);
+  const link = (file) => { const a = document.createElement("a"); a.href = raw(file); a.target = "_blank"; a.rel = "noopener"; a.textContent = "JSON"; return a; };
+  const tbBtc = $("#table-btc tbody"); tbBtc.replaceChildren();
+  for (const p of btc.slice().reverse()) tbBtc.append(row([td(longDate(p.date)), td(strong(fmtPct(p.share)), "n"), td(fmtBtc(p.migratableBtc), "n"), td(fmtBtc(p.stakedBtc), "n hs"), td(fmtInt(p.delegatorAccounts), "n hs"), td(link(p.file))]));
+  const tbS = $("#table-senders tbody"); tbS.replaceChildren();
+  for (const p of senders.slice().reverse()) {
+    const sample = p.method === "window-sampled"
+      ? `24 h window, blocks ${fmtInt(p.blocks[0])} to ${fmtInt(p.blocks[1])}, ${fmtInt(p.sampledBlocks.read)} sampled blocks, ${fmtInt(p.sampledBlocks.uniqueSenders)} senders seen`
+      : `Consecutive blocks ${fmtInt(p.blocks[0])} to ${fmtInt(p.blocks[1])}, ${p.hours} h (earlier definition)`;
+    tbS.append(row([td(longDate(p.date)), td(strong(fmtPct(p.share)), "n"), td(fmtInt(p.inspected), "n"), td(sample, "hs"), td(link(p.file))]));
+  }
+
+  // Why not, latest point
+  const why = (host, entries, fmt) => {
+    const ul = $("ul", host); ul.replaceChildren();
+    const items = Object.entries(entries || {}).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    if (!items.length) { host.hidden = true; return; }
+    for (const [k, v] of items) ul.append(text(document.createElement("li"), `${fmt(v)}: ${k}`));
+  };
+  if (lastBtc) why($("#why-btc"), lastBtc.notMigratable, (v) => `${fmtBtc(v)} BTC`);
+  if (lastS) why($("#why-senders"), lastS.notMigratable, (v) => `${fmtInt(v)} accounts`);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,60 @@
+{
+  "network": "starknet-mainnet",
+  "rpc": "https://api.zan.top/public/starknet-mainnet/rpc/v0_10",
+  "method": "window-sampled",
+  "definition": "Unique INVOKE senders in 288 evenly spaced blocks of the 24 h window ending at the latest block; at most 400 of them inspected, at an even stride over first appearance.",
+  "blocks": [
+    18259148,
+    18310247
+  ],
+  "hours": 24,
+  "windowHours": 24,
+  "window": {
+    "fromBlock": 18259148,
+    "toBlock": 18310247,
+    "fromTime": "2026-11-20T11:21:59.000Z",
+    "toTime": "2026-11-21T11:21:59.000Z",
+    "secondsPerBlock": 1.68
+  },
+  "sampledBlocks": {
+    "planned": 288,
+    "read": 288,
+    "failed": 0,
+    "failedBlocks": [],
+    "blockStride": 178,
+    "invokeTxs": 874,
+    "uniqueSenders": 191
+  },
+  "senderCap": 400,
+  "uniqueSenders": 191,
+  "invokeTxs": 874,
+  "byKind": {
+    "fixed-key": 21,
+    "other": 25,
+    "argent 0.5.0": 2,
+    "braavos 001.002.000": 3,
+    "argent 0.4.0": 93,
+    "openzeppelin": 8,
+    "braavos 001.000.000": 5,
+    "argent 0.3.0": 29,
+    "braavos 001.001.000": 1,
+    "cairo0": 3,
+    "argent 0.3.1": 1
+  },
+  "notMigratableReasons": {
+    "fixed-key account": 21,
+    "other account": 25,
+    "(migratable)": 142,
+    "Cairo 0 account: the wallet must upgrade it to Cairo 1 first": 3
+  },
+  "inspectErrors": 0,
+  "migratable": 142,
+  "migratableShare": "74.3%",
+  "migratableWithoutExtraSignatures": 142,
+  "migratableWithoutExtraSignaturesShare": "74.3%",
+  "needsGuardian": 0,
+  "migratableOnSepoliaTestedClasses": 136,
+  "migratableOnSepoliaTestedClassesShare": "71.2%",
+  "migratableTxShare": "82.7%",
+  "takenAt": "2026-11-21T11:29:16.134Z"
+}
