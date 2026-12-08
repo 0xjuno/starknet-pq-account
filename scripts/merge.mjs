@@ -31,7 +31,7 @@ export const GUARDRAIL_PATHS = [
   /^vendor\/provably-fast\/falcon-512\/(?:make_crates\.sh|SHA256SUMS)$/,
   /^bench\/pf0[34]\/run\.sh$/,
   /^bench\/pf04\/(?:budgets|network_libfuncs)\.json$/,
-  /^signer\/(?:verifier_switch_check|verifiers_check)\.mjs$/,
+  /^signer\/(?:verifier_switch_check|verifiers_check|wallet_profiles_check|pq_keys\.test|pq_account_kit\.test)\.mjs$/,
   /^signer\/package\.json$/,
 ]
 
@@ -91,9 +91,9 @@ function selfTest() {
     if (got !== want) fail++
     console.log(`${got === want ? 'ok  ' : 'FAIL'} checks: ${what} (refusals ${got}, want ${want})`)
   }
-  const files = ['README.md', '.github/workflows/ci.yml', 'rules/rules.md', 'scripts/check_rules.mjs', 'bench/pf04/budgets.json', 'contracts/src/lib.cairo', 'scripts/check.mjs', '.gitleaks.toml', '.gitleaksignore', 'signer/demo.mjs', 'vendor/provably-fast/falcon-512/make_crates.sh']
+  const files = ['README.md', '.github/workflows/ci.yml', 'rules/rules.md', 'scripts/check_rules.mjs', 'bench/pf04/budgets.json', 'contracts/src/lib.cairo', 'scripts/check.mjs', '.gitleaks.toml', '.gitleaksignore', 'signer/demo.mjs', 'signer/pq_keys.test.mjs', 'vendor/provably-fast/falcon-512/make_crates.sh']
   const hits = guardrailHits(files)
-  const want = ['.github/workflows/ci.yml', 'rules/rules.md', 'scripts/check_rules.mjs', 'bench/pf04/budgets.json', 'scripts/check.mjs', '.gitleaks.toml', '.gitleaksignore', 'vendor/provably-fast/falcon-512/make_crates.sh']
+  const want = ['.github/workflows/ci.yml', 'rules/rules.md', 'scripts/check_rules.mjs', 'bench/pf04/budgets.json', 'scripts/check.mjs', '.gitleaks.toml', '.gitleaksignore', 'signer/pq_keys.test.mjs', 'vendor/provably-fast/falcon-512/make_crates.sh']
   const g = JSON.stringify(hits) === JSON.stringify(want)
   if (!g) fail++
   console.log(`${g ? 'ok  ' : 'FAIL'} guardrail paths: ${hits.length} of ${files.length} files flagged (want ${want.length})`)
