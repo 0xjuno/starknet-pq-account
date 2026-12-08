@@ -20,6 +20,7 @@ you ask otherwise. There is no bounty: nothing here is deployed on mainnet.
 | --- | --- | --- | --- |
 | 2026-10-27 | Carlos ([Zealynx](https://zealynx.io)), [forum](https://community.starknet.io/t/116448/2) | `HybridMigratableAccount` at `1345ece` | Two findings: key rotation without a possession proof, verifier switch without a validity check. Both fixed in `5a1269f`, retested on Sepolia. |
 | 2026-11-16 | maintainer, while merging the `testnet-v1` work | `set_verifier_class_hash` with the guard tests | A candidate verifier runs in the account's storage, so it could rewrite a key or the pointer while passing the signature check. The switch now re-reads both keys and the pointer (`4832ddd`). |
+| 2026-12-07 | [cloudtrain16](https://github.com/cloudtrain16), private advisories | `signer/pq_keys.mjs` and `signer/pq_account_kit.mjs` at `b92ee9c` | Two low findings: an account index given as text (`"01"`) gave the ECDSA key of index 1 with a different Falcon key, and `inspectAccount` read a failed settings call as the permissive default. Fixed in `ab17186` and `a0748ba`, tests in CI (`6fd73a0`). |
 
 ## Scope proposed for an independent review
 
