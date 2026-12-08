@@ -19,7 +19,7 @@ to offer their users an in-place move to post-quantum signatures.
 
 | Step | What the wallet does | Kit function |
 | --- | --- | --- |
-| 1. Check | Read the account's class and settings; decide whether it can move today, and what it would lose | `inspectAccount(provider, address)` |
+| 1. Check | Read the account's class and settings; decide whether it can move today, and what it would lose. If a settings read fails, it throws: retry, do not continue without it | `inspectAccount(provider, address)` |
 | 2. Explain | Show `info.drops` (for example an Argent guardian) and `info.needs` (a guardian co-signature) before asking for consent | — |
 | 3. Derive | Derive both keys from the user's words; the Falcon key comes from the same seed | `deriveAccountKeys(words, index, profile)`, `prepareKeys(keys, roots)` |
 | 4. Migrate | Build the wallet-specific migration and sign it with the **current** ECDSA key | `migrationCalls(info, keys, { migratableClass, verifierClass })` |
