@@ -34,6 +34,12 @@ Same mnemonic and ECDSA path as above. The Falcon key uses the deterministic key
 - `falcon_seed48 = HKDF-SHA512(ikm = seed, salt = "starknet-pq-backup-v0.1", info = "falcon-512/noble/account/i", L = 48)`
 - `falcon512.keygen(falcon_seed48)`
 
+The account index `i` is an integer from 0 to 2^31 - 1, written in decimal without leading zeros
+in both the BIP32 path and the HKDF info. `signer/pq_keys.mjs` takes it only as a JavaScript
+number and refuses anything else (`"01"`, `"0/1"`, `"1'"`, a negative or fractional number) before
+deriving either key: the BIP32 path parser reads `"01"` as 1 and the HKDF info does not, so such an
+input gave the ECDSA key of index 1 with a different Falcon key.
+
 The same mnemonic gives the same Falcon key in Node (`signer/pq_keys.mjs`) and in the browser
 (`docs/index.html`); key generation took about 0.7 s in Node. The browser demo restores both keys
 from the mnemonic and its Falcon public key matches the key registered on-chain. The caveat above

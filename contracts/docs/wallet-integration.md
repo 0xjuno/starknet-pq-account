@@ -78,7 +78,9 @@ Sepolia: [`wallet-coverage.md`](wallet-coverage.md).
 
 The Falcon-512 key is the same for every profile: HKDF-SHA512 over the BIP39 seed with salt
 `starknet-pq-backup-v0.1` and info `falcon-512/noble/account/{i}`, 48 bytes, as the seed of
-`falcon512.keygen`. Details and test evidence: [`key-backup-v0.md`](key-backup-v0.md).
+`falcon512.keygen`. `{i}` is the account index as a JavaScript number, an integer from 0 to
+2^31 - 1; `deriveAccountKeys` refuses a string such as `"01"`. Details and test evidence:
+[`key-backup-v0.md`](key-backup-v0.md).
 `node signer/wallet_profiles_check.mjs` checks the Argent derivation against argent-x's own test
 vectors.
 
