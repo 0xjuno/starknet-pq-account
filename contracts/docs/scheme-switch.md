@@ -1,8 +1,9 @@
 # Changing the post-quantum key or scheme: `HybridMigratableAccountV2`
 
-Status: experimental, unaudited, testnet only. The class is built and tested locally
-(`contracts/src/migratable_v2.cairo`, `tests_scheme.cairo`). It is not declared on Sepolia and is
-not in `release/testnet-v1.json`. It has been tested with SHAKE-256 Falcon-512, Falcon-1024
+Status: experimental, unaudited, testnet only. The class (`contracts/src/migratable_v2.cairo`,
+tests in `tests_scheme.cairo`) is declared on Sepolia as release `testnet-v2.1`
+([`release/testnet-v2.1.json`](../../release/testnet-v2.1.json)); the earlier `testnet-v2` build is
+deprecated. It is not in `release/testnet-v1.json`. It has been tested with SHAKE-256 Falcon-512, Falcon-1024
 (`HybridShakeVerifierFalcon1024`, PF-14, [`bench/pf14`](../../bench/pf14/README.md)), ML-DSA-44
 (`HybridMlDsa44Verifier` with the setup class `MlDsa44KeySetup`, PF-13,
 [`bench/pf13`](../../bench/pf13/README.md)) and a mock scheme with a setup class (see [Tests](#tests)).

@@ -8,7 +8,7 @@ current count is pinned in [`scripts/cairo_tests.mjs`](scripts/cairo_tests.mjs) 
 
 - `HybridMigratableAccountV2` and the dormant account: `upgrade` installs only a class that
   carries the upgrade guard mark (`upgrade_guard_version`) and still reads the stored PQ key as
-  registered. Release `testnet-v2.1` pins the new builds (not declared yet); the `testnet-v2` V2
+  registered. Release `testnet-v2.1` pins the new builds, declared on Sepolia; the `testnet-v2` V2
   build is marked deprecated. Entry points that library-call a setup or verifier class revert if
   that class replaced the account's class. Contract tests go from 201 to 224.
 - Threat model and invariants: [`threat-model.md`](contracts/docs/threat-model.md) (assets, actors,

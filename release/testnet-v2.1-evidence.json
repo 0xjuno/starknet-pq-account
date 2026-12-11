@@ -1,0 +1,87 @@
+{
+  "description": "testnet-v2.1 upgrade guard on Sepolia (signer/v21_guard_sepolia.mjs); transaction hashes and receipts only",
+  "classes": {
+    "V21": "0x39b39bcde75ac1c1b1adae4dff8ce400bc6e27795b8919c0eea200cf74b9fbc",
+    "DORMANT": "0x53b2c208043c3b94c7f4092920189e27f36eaa916a951285cd5d5584201d4e8",
+    "F1024": "0x647ae0aa39903ec2e15c33bee124ff72120e63ad39adc5368cc52799cd4661d",
+    "V1": "0x5faf94f20ce4b58b22805b4199b889adb302904301890d3d723bea7b62a9f72",
+    "OLD_V2": "0x7c7c9de03f30291427331176d5e64922c6f457c0ebf86ce09555f485091b154"
+  },
+  "account_a": "0x4eb4c2b7f02f4b481ee8a0bf5c75e970510c15a0f9b4fe05402e90a43226cae",
+  "dormant_account": "0x5c7e757717aed67b3b944a577ca00a4f360000e9fbdc3315148260de48c6d89",
+  "setup": {
+    "fundA": {
+      "tx": "0x630eb602d43b9ed2cc38b202a16c8ffdfab78cc42653bba79d21c1d809b5523",
+      "status": "SUCCEEDED",
+      "revert_reason": null,
+      "l2_gas": 1849040,
+      "fee_fri": "40601079536484400"
+    },
+    "deployA": {
+      "tx": "0x40354b78e2b6e3b1f02676badc82d5099489280c39e476e74e26b804fb2875d",
+      "status": "SUCCEEDED",
+      "revert_reason": null,
+      "l2_gas": 2281840,
+      "fee_fri": "50104469499577520"
+    },
+    "migrateA": {
+      "tx": "0x7184ac27f37b4828a0a862cedf02c59d276ec052c6c984aef64321ec1f9a652",
+      "status": "SUCCEEDED",
+      "revert_reason": null,
+      "l2_gas": 163723520,
+      "fee_fri": "3595028544621611040"
+    },
+    "deployD": {
+      "tx": "0x11f9a07bae6a15d44d43aabd567d6315f476f6dfa638e448db99a293c3b8b4",
+      "status": "SUCCEEDED",
+      "revert_reason": null,
+      "l2_gas": 2252000,
+      "fee_fri": "49449244966199680"
+    },
+    "fundD": {
+      "tx": "0x2375392c4958cf874ee7874acea01c6c3d1e429ff80c64ff0300b6f22c5eb16",
+      "status": "SUCCEEDED",
+      "revert_reason": null,
+      "l2_gas": 1849040,
+      "fee_fri": "40601079536484400"
+    },
+    "activateD": {
+      "tx": "0x3d7ab4a181aa1e74a547c098d9e1176b55443bd4c8916ccd1b59040f52a4251",
+      "status": "SUCCEEDED",
+      "revert_reason": null,
+      "l2_gas": 171842560,
+      "fee_fri": "3773305804099376000"
+    }
+  },
+  "checks": {
+    "1 V2.1 (57 felts) -> testnet-v1 class": {
+      "tx": "0x2da0d3af18d4676108cbfb927c9e5f5ee6294ce8d62a9a47c4ff78e903276d",
+      "status": "REVERTED",
+      "revert_reason": "Transaction execution has failed:\n0: Error in the called contract (contract address: 0x04eb4c2b7f02f4b481ee8a0bf5c75e970510c15a0f9b4fe05402e90a43226cae, class hash: 0x039b39bcde75ac1c1b1adae4dff8ce400bc6e27795b8919c0eea200cf74b9fbc, selector: 0x015d40a3d6ca2ac30f4031e42be28da9b056fef9bb7357ac5e85627ee876e5ad):\nExecution failed. Failure reason:\nError in contract (contract address: 0x04eb4c2b7f02f4b481ee8a0bf5c75e970510c15a0f9b4fe05402e90a43226cae, class hash: 0x039b39bcde75ac1c1b1adae4dff8ce400bc6e27795b8919c0eea200cf74b9fbc, selector: 0x015d40a3d6ca2ac30f4031e42be28da9b056fef9bb7357ac5e85627ee876e5ad):\nError in contract (contract address: 0x04eb4c2b7f02f4b481ee8a0bf5c75e970510c15a0f9b4fe05402e90a43226cae, class hash: 0x039b39bcde75ac1c1b1adae4dff8ce400bc6e27795b8919c0eea200cf74b9fbc, selector: 0x00f2f7c15cbe06c8d94597cd91fd7f3369eae842359235712def5584f8d270cd):\n0x4d696772617461626c653a20756e6775617264656420636c617373 ('Migratable: unguarded class').\n",
+      "l2_gas": 53948727,
+      "fee_fri": "1184602020606810319"
+    },
+    "2 V2.1 -> testnet-v2 V2": {
+      "tx": "0x66da68a6e5759aec2df31168b046e5b7b856359afb4312eb61d23e646ad9c22",
+      "status": "REVERTED",
+      "revert_reason": "Transaction execution has failed:\n0: Error in the called contract (contract address: 0x04eb4c2b7f02f4b481ee8a0bf5c75e970510c15a0f9b4fe05402e90a43226cae, class hash: 0x039b39bcde75ac1c1b1adae4dff8ce400bc6e27795b8919c0eea200cf74b9fbc, selector: 0x015d40a3d6ca2ac30f4031e42be28da9b056fef9bb7357ac5e85627ee876e5ad):\nExecution failed. Failure reason:\nError in contract (contract address: 0x04eb4c2b7f02f4b481ee8a0bf5c75e970510c15a0f9b4fe05402e90a43226cae, class hash: 0x039b39bcde75ac1c1b1adae4dff8ce400bc6e27795b8919c0eea200cf74b9fbc, selector: 0x015d40a3d6ca2ac30f4031e42be28da9b056fef9bb7357ac5e85627ee876e5ad):\nError in contract (contract address: 0x04eb4c2b7f02f4b481ee8a0bf5c75e970510c15a0f9b4fe05402e90a43226cae, class hash: 0x039b39bcde75ac1c1b1adae4dff8ce400bc6e27795b8919c0eea200cf74b9fbc, selector: 0x00f2f7c15cbe06c8d94597cd91fd7f3369eae842359235712def5584f8d270cd):\n0x4d696772617461626c653a20756e6775617264656420636c617373 ('Migratable: unguarded class').\n",
+      "l2_gas": 53928807,
+      "fee_fri": "1184164618775387519"
+    },
+    "3 V2.1 -> V2.1": {
+      "tx": "0x1631bcb434add14012b03f19688511e53cdf47815a76f7a9eb1c7ccd9f3c468",
+      "status": "SUCCEEDED",
+      "revert_reason": null,
+      "l2_gas": 51738927,
+      "fee_fri": "1136079401267777159"
+    },
+    "4 dormant -> V2.1": {
+      "tx": "0x5f616ea9c30547da5e803772ffd2fc3f474a1a3b19e97c8f10ca6391f0c6ed6",
+      "status": "SUCCEEDED",
+      "revert_reason": null,
+      "l2_gas": 54127159,
+      "fee_fri": "1188520016913091823"
+    }
+  },
+  "deployer_spent_strk": 63.90395720813855
+}

@@ -2,9 +2,9 @@
   "release": "testnet-v2.1",
   "network": "SN_SEPOLIA",
   "experimental": true,
-  "note": "Experimental, unaudited, testnet only. Supersedes the testnet-v2 build of HybridMigratableAccountV2. Class hashes are Sepolia declarations once declare_tx is set.",
+  "note": "Experimental, unaudited, testnet only. Supersedes the testnet-v2 build of HybridMigratableAccountV2. Class hashes are Sepolia declarations.",
   "source": {
-    "commit": "a84ec3f9334d0e306d1a7163d5f1e604faa6db9f",
+    "commit": "77c3dde094845f2d6309a9f03b8cb3cac90aa71a",
     "provably_fast_ml_dsa_44_bundle": "78c83599f57ecb28847ba3ebc4528598318129b8",
     "provably_fast_falcon_1024_bundle": "bf7fd8785a189164d638e7f7c11d261c9e864d56",
     "provably_fast_patches": {
@@ -30,7 +30,7 @@
       "sierra_sha256": "e08584e7e3d63f62f64ce28f2c4996cabfe17d5312c6863dbf633a82c36aff49",
       "casm_sha256": "e3ac0dcb84a23bd5af4c21f8fd83e5e5de18bb3d069a5f3ce7e582d3dace5d07",
       "declarable": true,
-      "declare_tx": null
+      "declare_tx": "0x436df73c23e37bd02045245b5e7c01163e898536d983dbf19a733b3a5b15cdd"
     },
     "HybridDormantAccount": {
       "role": "account",
@@ -39,7 +39,7 @@
       "sierra_sha256": "386623b87963e0d1446ff76080e8f17eccaa21fed4ea080bcbaf26cb63e2a9b9",
       "casm_sha256": "ab038071557f9f02015419578c7934c9428ae8fac9f73020d6155346c3524222",
       "declarable": true,
-      "declare_tx": null
+      "declare_tx": "0x2aa73b37b3a7912ca6b98d854e19f48222f5177e288c5fe6e00086ccb1ffffc"
     },
     "HybridMlDsa44Verifier": {
       "role": "verifier",

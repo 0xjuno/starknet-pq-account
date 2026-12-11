@@ -118,9 +118,8 @@ const RELEASES = {
     },
   },
   // testnet-v2.1: V2 and the dormant account with the upgrade guard (upgrade installs only classes
-  // that carry upgrade_guard_version). The verifiers and the setup are the testnet-v2 declarations,
-  // unchanged. V2 and the dormant account are not declared yet: declare_tx stays null until then,
-  // and --chain fails for them.
+  // that carry upgrade_guard_version), declared 2026-12-11 (release/testnet-v2.1-evidence.json). The
+  // verifiers and the setup are the testnet-v2 declarations, unchanged.
   "testnet-v2.1": {
     classes: {
       HybridMigratableAccountV2: { role: "account", declarable: true },
@@ -129,13 +128,17 @@ const RELEASES = {
       MlDsa44KeySetup: { role: "setup", declarable: true },
       HybridShakeVerifierFalcon1024: { role: "verifier", declarable: true },
     },
-    declareTx: {}, // filled below from testnet-v2 (the verifiers and the setup are its declarations)
+    // V2 and the dormant account here; the verifiers and the setup are filled below from testnet-v2.
+    declareTx: {
+      HybridMigratableAccountV2: "0x436df73c23e37bd02045245b5e7c01163e898536d983dbf19a733b3a5b15cdd",
+      HybridDormantAccount: "0x2aa73b37b3a7912ca6b98d854e19f48222f5177e288c5fe6e00086ccb1ffffc",
+    },
     toolchain: {
       scarb: "2.22.0", cairo: "2.22.0", sierra: "1.10.0", snforge: "0.64.1",
       universal_sierra_compiler: "2.11.0-rc.1", starknet_js: "10.8.0", noble_post_quantum: "0.6.1",
     },
     patches: { "ml-dsa-44/": "vendor/provably-fast/ml-dsa-44", "falcon-1024/": "vendor/provably-fast/falcon-1024" },
-    note: "Experimental, unaudited, testnet only. Supersedes the testnet-v2 build of HybridMigratableAccountV2. Class hashes are Sepolia declarations once declare_tx is set.",
+    note: "Experimental, unaudited, testnet only. Supersedes the testnet-v2 build of HybridMigratableAccountV2. Class hashes are Sepolia declarations.",
     source: {
       provably_fast_ml_dsa_44_bundle: "78c83599f57ecb28847ba3ebc4528598318129b8",
       provably_fast_falcon_1024_bundle: "bf7fd8785a189164d638e7f7c11d261c9e864d56",
