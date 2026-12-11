@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { verifierLabel } from "./page_verifier.mjs";
-import { KNOWN_MIGRATABLE_CLASSES, KNOWN_VERIFIERS } from "./pq_account_kit.mjs";
+import { KNOWN_MIGRATABLE_CLASSES, KNOWN_V2_CLASSES, KNOWN_VERIFIERS } from "./pq_account_kit.mjs";
 import { ALLOWED_VERIFIERS, MIGRATABLE_CLASS, RELEASE, pinnedVerifier, selectedVerifier, verifierClass } from "./verifiers.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -48,6 +48,9 @@ check("MIGRATABLE_CLASS is pinned", MIGRATABLE_CLASS === MIGRATABLE);
   const pinned = [BigInt(MIGRATABLE_CLASS), BigInt(v2)].sort((a, b) => (a < b ? -1 : 1));
   check("the kit's KNOWN_MIGRATABLE_CLASSES equal the manifests' migratable classes (v1 and V2)",
     kit.length === pinned.length && kit.every((h, i) => h === pinned[i]), Object.keys(KNOWN_MIGRATABLE_CLASSES).join(", "));
+  // The upgradeTo list of setPqKeyCalls and pqOnlyCalls: testnet-v2's V2 only.
+  check("the kit's KNOWN_V2_CLASSES equal testnet-v2's HybridMigratableAccountV2",
+    Object.keys(KNOWN_V2_CLASSES).length === 1 && BigInt(Object.keys(KNOWN_V2_CLASSES)[0]) === BigInt(v2), Object.keys(KNOWN_V2_CLASSES).join(", "));
 }
 check("selectedVerifier: PQ_VERIFIER picks the id", selectedVerifier({ PQ_VERIFIER: "shake-baseline" }).classHash === BASELINE);
 check("selectedVerifier: PQ_VERIFIER_CLASS must be pinned", selectedVerifier({ PQ_VERIFIER_CLASS: SMALL }).id === "shake-pf-small-v1");

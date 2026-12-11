@@ -22,7 +22,7 @@ to offer their users an in-place move to post-quantum signatures.
 | 1. Check | Read the account's class and settings; decide whether it can move today, and what it would lose. If a settings read fails, it throws: retry, do not continue without it | `inspectAccount(provider, address)` |
 | 2. Explain | Show `info.drops` (for example an Argent guardian) and `info.needs` (a guardian co-signature) before asking for consent | none (wallet UI) |
 | 3. Derive | Derive both keys from the user's words; the Falcon key comes from the same seed | `deriveAccountKeys(words, index, profile)`, `prepareKeys(keys, roots)` |
-| 4. Migrate | Build the wallet-specific migration and send it with an Account that signs with the **current** ECDSA key; this checks the Account's chain | `executeMigration(account, info, keys, { migratableClass, verifierClass })` (builds with `migrationCalls`) |
+| 4. Migrate | Build the wallet-specific migration and send it with a starknet.js `Account` that signs with the **current** ECDSA key; this checks that the Account's provider is on Sepolia (a `WalletAccount` is refused) | `executeMigration(account, info, keys, { migratableClass, verifierClass })` (builds with `migrationCalls`) |
 | 5. Sign | From now on, sign every transaction with both keys | `new HybridSigner(keys)` |
 | 6. Maintain | Rotate keys with proofs; move to another verifier of the same scheme through the guard | `rotationCalls`, `switchVerifier` |
 
@@ -72,9 +72,9 @@ Sepolia: [`wallet-coverage.md`](wallet-coverage.md).
 
 | Profile | ECDSA key | Use for |
 | --- | --- | --- |
-| `argentx` | BIP39 words → Ethereum key `m/44'/60'/0'/0/0` → BIP32 seed → `m/44'/9004'/0'/0/i` → `grindKey` (argent-x `ArgentSigner.ts`) | Argent X / Ready |
+| `argentx` | The Ethereum key at `m/44'/60'/0'/0/0` from the BIP39 words is the BIP32 seed for `m/44'/9004'/0'/0/i`, then `grindKey` (argent-x `ArgentSigner.ts`) | Argent X / Ready |
 | `braavos` | Braavos derivation as implemented by third-party scripts (not from published Braavos code) | Braavos |
-| `pq` | BIP39 seed → `m/44'/9004'/0'/0/i` → `grindKey` | OpenZeppelin, and wallets whose derivation is not published |
+| `pq` | `m/44'/9004'/0'/0/i` from the BIP39 seed, then `grindKey` | OpenZeppelin, and wallets whose derivation is not published |
 
 The Falcon-512 key is the same for every profile: HKDF-SHA512 over the BIP39 seed with salt
 `starknet-pq-backup-v0.1` and info `falcon-512/noble/account/{i}`, 48 bytes, as the seed of
@@ -111,22 +111,35 @@ browser.
 - **Verifier choice.** `migrationCalls` and `switchVerifier` refuse verifier classes outside the
   pinned list, and `migrationCalls` refuses a migratable class (the class `upgrade` installs)
   other than the pinned `HybridMigratableAccount` and `HybridMigratableAccountV2`
-  (`KNOWN_MIGRATABLE_CLASSES`). The verifier runs in the account's storage and decides which
-  signatures pass: install only classes you have reviewed.
-- **Sepolia only.** Class hashes are the same on every network. `executeMigration` and
-  `sendSimulated` (the sending Account's chain), `verifierSwitchCalls`, `switchVerifier` and
-  `HybridSigner` (the chain id in what it signs, and a `chainId` field in the typed data domain
-  type) refuse any chain but `SN_SEPOLIA`. `migrationCalls` checks only the `info.chainId` label
-  that `inspectAccount` records, not the chain of the Account that signs, so send the migration
-  with `executeMigration`. `inspectAccount` reads on any chain. There is no mainnet switch:
-  `allowMainnet` and `mainnetAck` are reserved names and are refused. Outside this guard:
-  `migrationArgs` and the proofs inside `rotationCalls`, `setPqKeyCalls`, `pqOnlyCalls` and
-  `hybridModeCalls`, like `hybridSignature`, `falconSignature` and `HybridSigner.signRaw`, sign
-  bare hashes that do not commit to a chain; those builders and `verifierSwitchCall` only build
-  calls and leave the chain to the signer or sender; and `docs/index.html` and the scripts that
-  define their own `Signer` subclass (`backup_demo.mjs`, `browser_setup.mjs`, `demo.mjs`,
-  `migrate_demo.mjs`, `negative_test.mjs`, `pf06_sepolia.mjs`, `pf13_sepolia.mjs`,
-  `pq_demo_setup.mjs`, `public_demo_setup.mjs`, `wallet_migrate_demo.mjs`).
+  (`KNOWN_MIGRATABLE_CLASSES`); `upgradeTo` in `setPqKeyCalls` and `pqOnlyCalls` takes only
+  `KNOWN_V2_CLASSES`. The verifier runs in the account's storage and decides which signatures
+  pass: install only classes you have reviewed.
+- **Allow lists.** The defaults are the pinned lists above. A list you pass
+  (`allowedVerifiers`, `allowedMigratableClasses`, `allowedUpgradeClasses`) replaces that check
+  entirely, so build it from hashes you reviewed, never from user input. `switchVerifier` has no
+  default: its `allowed` list is required.
+- **Sepolia only.** Class hashes are the same on every network, so the kit refuses any chain
+  but `SN_SEPOLIA` where it can see the chain. There is no mainnet switch: `allowMainnet` and
+  `mainnetAck` are reserved names and are refused on every chain.
+  - Checked: `executeMigration` and `sendSimulated` check `account.provider`'s chain. For a
+    starknet.js `Account` that is the chain in the signed hash; `executeMigration` accepts only
+    that class, and both refuse a `WalletAccount`, whose wallet signs for its own chain.
+    `verifierSwitchCalls` and `switchVerifier` check the provider before any read. `HybridSigner`
+    checks the chain id in what it signs, and needs a `chainId` field in the typed data domain
+    type.
+  - Label only: `migrationCalls` checks the `info.chainId` that `inspectAccount` records, not the
+    chain of the Account that signs. Send the migration with `executeMigration`.
+  - Not checked: `inspectAccount` (reads on any chain). `migrationArgs` and the proofs inside
+    `rotationCalls`, `setPqKeyCalls`, `pqOnlyCalls` and `hybridModeCalls`, like
+    `hybridSignature`, `falconSignature` and `HybridSigner.signRaw`, sign bare hashes that do not
+    commit to a chain. Those builders and `verifierSwitchCall` only build calls; the chain is
+    checked when `HybridSigner` signs them or `sendSimulated` sends them.
+  - Scripts outside the guard: `docs/index.html` and the scripts with their own `Signer`
+    subclass (`backup_demo.mjs`, `browser_setup.mjs`, `demo.mjs`, `migrate_demo.mjs`,
+    `negative_test.mjs`, `pf06_sepolia.mjs`, `pf13_sepolia.mjs`, `pq_demo_setup.mjs`,
+    `public_demo_setup.mjs`, `wallet_migrate_demo.mjs`); and `rotation_sepolia.mjs` and
+    `validator_sepolia.mjs`, which send `migrationCalls` with a plain ECDSA Account instead of
+    `executeMigration`.
 - **Mainnet senders this covers.** In two samples of 400 recent mainnet senders, 90.5% and 87.5%
   used a class this kit migrates ([`wallet-coverage.md`](wallet-coverage.md)).
 

@@ -16,7 +16,7 @@
 //
 // Network guard: what sends or signs refuses every chain but Sepolia (see assertTestnetChain);
 // inspectAccount only reads and works on any chain.
-import { Signer, constants, ec, hash, num, shortString } from "starknet";
+import { Account, Signer, constants, ec, hash, num, shortString } from "starknet";
 import { deriveAccountKeys } from "./pq_keys.mjs";
 import { makeNtt, publicKeyFelts, signatureFelts, signTxHash } from "./falcon_adapter.mjs";
 import * as mldsa from "./mldsa_adapter.mjs";
@@ -66,15 +66,27 @@ function chainLabel(id) {
  * `allowMainnet` and `mainnetAck` are reserved option names: passing either on mainnet is refused too.
  */
 export function assertTestnetChain(chainId, { allowMainnet, mainnetAck } = {}, what = "pq_account_kit") {
+  // The reserved names are refused on every chain, Sepolia included, so that code written to pass
+  // them fails here and now instead of the day it meets mainnet.
+  if (allowMainnet !== undefined || mainnetAck !== undefined) {
+    throw new Error(`${what}: allowMainnet and mainnetAck are reserved option names and are refused on every chain: the kit is unaudited and testnet only.`);
+  }
   const id = chainIdValue(chainId);
   if (id === null) {
     throw new Error(`${what}: no readable chain id, refused. This kit is unaudited and testnet only, and builds or signs nothing without knowing the chain is SN_SEPOLIA.`);
   }
   if (ALLOWED_CHAIN_IDS.some((a) => BigInt(a) === id)) return;
-  if (id === BigInt(SN_MAIN) && (allowMainnet === true || mainnetAck !== undefined)) {
-    throw new Error(`${what}: refused on ${chainLabel(id)}. allowMainnet and mainnetAck are reserved option names and are refused: the kit is unaudited and testnet only.`);
-  }
   throw new Error(`${what}: refused on ${chainLabel(id)}. This kit is unaudited and testnet only: it builds and signs for SN_SEPOLIA (${SN_SEPOLIA}) only.`);
+}
+
+/**
+ * A WalletAccount (or anything with a walletProvider) sends through the wallet, which signs for
+ * the chain the wallet is on, not for account.provider's chain. The chain check cannot see that.
+ */
+function assertNotWalletAccount(account, what) {
+  if (account?.walletProvider !== undefined) {
+    throw new Error(`${what}: refused for a WalletAccount, which sends through the wallet on the wallet's own chain; use a starknet.js Account whose provider is on SN_SEPOLIA`);
+  }
 }
 
 async function providerChainId(provider, what) {
@@ -97,28 +109,37 @@ export const KNOWN_VERIFIERS = {
 };
 
 /**
- * The migratable account classes a migration may install: HybridMigratableAccount as pinned in
- * release/testnet-v1.json and HybridMigratableAccountV2 as pinned in release/testnet-v2.json
- * (verifiers_check.mjs keeps them equal to the manifests). The class replaces the wallet's code
- * and runs the registration proof check, so migrationCalls refuses any other class unless the
- * caller passes its own `allowedMigratableClasses`. Earlier builds that existing Sepolia accounts
- * still run are listed in testnet-v1's `legacy_account_classes`, not here: new migrations use these.
- * V2 is the newer, experimental lane: release/README.md gives testnet-v2 the same limits
- * (experimental, unaudited, testnet only), and the kit does not read that manifest yet, so this
- * entry is pinned here by hand and checked by verifiers_check.mjs. Use V2 only for a change of PQ
- * scheme (ML-DSA-44, Falcon-1024); the default migration stays on testnet-v1.
+ * HybridMigratableAccountV2 builds: a migration to V2 and the `upgradeTo` of setPqKeyCalls and
+ * pqOnlyCalls may install these. V2 is the newer, experimental lane: release/README.md gives
+ * testnet-v2 the same limits (experimental, unaudited, testnet only). Use V2 only for a change of
+ * PQ scheme (ML-DSA-44, Falcon-1024); the default migration stays on testnet-v1.
+ * Pinned by hand because the kit reads no files (it runs in wallets); verifiers_check.mjs fails
+ * when this differs from release/testnet-v2.json. A new V2 release (planned in PR #19) changes
+ * this entry and its manifest in the same PR.
  */
-export const KNOWN_MIGRATABLE_CLASSES = {
-  "0x5faf94f20ce4b58b22805b4199b889adb302904301890d3d723bea7b62a9f72": "HybridMigratableAccount (release testnet-v1)",
+export const KNOWN_V2_CLASSES = {
   "0x7c7c9de03f30291427331176d5e64922c6f457c0ebf86ce09555f485091b154": "HybridMigratableAccountV2 (release testnet-v2)",
 };
 
-function assertAllowedMigratable(migratableClass, allowedMigratableClasses) {
+/**
+ * The migratable account classes a migration may install: HybridMigratableAccount as pinned in
+ * release/testnet-v1.json, and KNOWN_V2_CLASSES (verifiers_check.mjs keeps both equal to the
+ * manifests). The class replaces the wallet's code and runs the registration proof check, so
+ * migrationCalls refuses any other class unless the caller passes its own
+ * `allowedMigratableClasses`. Earlier builds that existing Sepolia accounts still run are listed in
+ * testnet-v1's `legacy_account_classes`, not here: new migrations use these.
+ */
+export const KNOWN_MIGRATABLE_CLASSES = {
+  "0x5faf94f20ce4b58b22805b4199b889adb302904301890d3d723bea7b62a9f72": "HybridMigratableAccount (release testnet-v1)",
+  ...KNOWN_V2_CLASSES,
+};
+
+function assertAllowedMigratable(migratableClass, allowedMigratableClasses, list = "allowedMigratableClasses", what = "migratable class") {
   const allowed = Object.keys(allowedMigratableClasses ?? {}).map((h) => BigInt(h));
   let h = null;
   try { h = BigInt(migratableClass); } catch { /* refused below */ }
   if (h === null || !allowed.includes(h)) {
-    throw new Error(`migratable class ${String(migratableClass)} is not in allowedMigratableClasses`);
+    throw new Error(`${what} ${String(migratableClass)} is not in ${list}`);
   }
 }
 
@@ -259,15 +280,22 @@ export function migrationCalls(info, keys, { migratableClass, verifierClass, set
 }
 
 /**
- * The recommended way to send the migration. `account` is a starknet.js Account that signs with
- * the account's CURRENT ECDSA key. Refuses, before building or sending anything, unless the
- * chain the Account signs for (account.provider.getChainId(), the value starknet.js puts in the
- * transaction hash) is Sepolia, info.chainId names the same chain, and info.address is the
+ * The recommended way to send the migration. `account` is a starknet.js Account (this kit's
+ * starknet.js, the Account class itself, not a subclass such as WalletAccount and not a look-alike
+ * object) that signs with the account's CURRENT ECDSA key. Only that class's execute puts
+ * account.provider's chain id into the transaction hash (it reads it from the provider; `details`
+ * cannot override it), so only for it does checking account.provider check the signed chain.
+ * Refuses, before building or sending anything, unless the Account is such an Account, its
+ * provider's chain is Sepolia, info.chainId names the same chain, and info.address is the
  * Account's address. Then builds migrationCalls(info, keys, options) and executes them with
  * `details` (resource bounds, tip).
  */
 export async function executeMigration(account, info, keys, options, details = {}) {
   const what = "executeMigration";
+  assertNotWalletAccount(account, what);
+  if (!account || Object.getPrototypeOf(account) !== Account.prototype || Object.hasOwn(account, "execute")) {
+    throw new Error(`${what}: needs a starknet.js Account (the class itself, from the starknet.js this kit imports, with its own execute), because only its execute signs for account.provider's chain`);
+  }
   const { allowMainnet, mainnetAck } = options ?? {};
   const signing = await providerChainId(account?.provider, `${what} (account.provider)`);
   assertTestnetChain(signing, { allowMainnet, mainnetAck }, `${what} (signing account)`);
@@ -318,9 +346,12 @@ export function rotationCalls(address, current, next) {
  * `setupClass`: for schemes that store work derived from the key; it and the verifier run in the
  * account's storage, so both must be in `allowedVerifiers`. `upgradeTo`: the V2 class hash, for
  * an account still on an earlier migratable class; the upgrade goes first in the same transaction.
+ * It must be in `allowedUpgradeClasses` (KNOWN_V2_CLASSES unless the caller passes its own).
  * (V2 has no rotate_falcon_public_key: this replaces the Falcon half of rotationCalls.)
  */
-export function setPqKeyCalls(address, current, next, { verifierClass, setupClass = "0x0", upgradeTo, allowedVerifiers = KNOWN_VERIFIERS }) {
+export function setPqKeyCalls(address, current, next, { verifierClass, setupClass = "0x0", upgradeTo, allowedVerifiers = KNOWN_VERIFIERS,
+  allowedUpgradeClasses = KNOWN_V2_CLASSES }) {
+  if (upgradeTo !== undefined) assertAllowedMigratable(upgradeTo, allowedUpgradeClasses, "allowedUpgradeClasses", "upgradeTo class");
   assertAllowedVerifier(verifierClass, allowedVerifiers);
   if (BigInt(setupClass) !== 0n) assertAllowedVerifier(setupClass, allowedVerifiers, "setup");
   const pair = { ...next, ecdsaPrivateKey: current.ecdsaPrivateKey };
@@ -364,13 +395,16 @@ export async function accountMode(provider, address, { pqOnlyVerifiers = PQ_ONLY
  * Moves a HybridMigratableAccountV2 to PQ-only, keeping its keys: set_pq_key with the same PQ key,
  * a Falcon-only verifier, and a Falcon-only proof over rotation_hash. Sign with the hybrid
  * HybridSigner. Refuses unless acceptUnreviewedVerifier: true, because no PQ-only verifier has been
- * reviewed (PF-08). `upgradeTo`: the V2 class hash, for an account on the earlier class.
+ * reviewed (PF-08). `upgradeTo`: the V2 class hash, for an account on the earlier class; it must
+ * be in `allowedUpgradeClasses` (KNOWN_V2_CLASSES unless the caller passes its own).
  */
-export function pqOnlyCalls(address, keys, { verifierClass, upgradeTo, acceptUnreviewedVerifier = false, allowedVerifiers = PQ_ONLY_VERIFIERS }) {
+export function pqOnlyCalls(address, keys, { verifierClass, upgradeTo, acceptUnreviewedVerifier = false, allowedVerifiers = PQ_ONLY_VERIFIERS,
+  allowedUpgradeClasses = KNOWN_V2_CLASSES }) {
   if (!acceptUnreviewedVerifier) {
     throw new Error("PQ-only drops the ECDSA check that backs up an unreviewed Falcon verifier. Show this to the user and pass acceptUnreviewedVerifier: true to continue.");
   }
   assertAllowedVerifier(verifierClass, allowedVerifiers);
+  if (upgradeTo !== undefined) assertAllowedMigratable(upgradeTo, allowedUpgradeClasses, "allowedUpgradeClasses", "upgradeTo class");
   const proof = falconSignature(rotationHash(keys.ecdsaPublicKey, keys.falconFelts), keys);
   const call = { contractAddress: address, entrypoint: "set_pq_key",
     calldata: [num.toHex(keys.falconFelts.length), ...keys.falconFelts, num.toHex(verifierClass), "0x0", num.toHex(proof.length), ...proof] };
@@ -614,9 +648,13 @@ export async function verifierSwitchCalls(provider, address, verifierClass, { gu
  * starknet.js estimates the recommended tip for each call; never pass 0n on Sepolia, which evicts
  * zero-tip transactions.
  *
- * Refuses before simulating unless the Account's chain (account.provider.getChainId()) is Sepolia.
+ * Refuses before simulating unless the Account's chain (account.provider.getChainId()) is Sepolia,
+ * and refuses a WalletAccount, whose wallet picks the chain. The check covers starknet.js Account,
+ * whose execute signs for account.provider's chain; the transaction itself is also checked by
+ * HybridSigner when the Account signs with it.
  */
 export async function sendSimulated(account, calls, { dryRun = false, tip, what = "transaction", allowMainnet, mainnetAck } = {}) {
+  assertNotWalletAccount(account, what);
   assertTestnetChain(await providerChainId(account?.provider, `${what} (account.provider)`), { allowMainnet, mainnetAck }, what);
   const withTip = tip === undefined ? {} : { tip };
   const { simulated_transactions: [sim] } = await account.simulateTransaction(
