@@ -35,7 +35,8 @@ Enforced by `_verify` in `migratable.cairo` and `verify_hybrid` in `hybrid.cairo
   `falcon_only_switch_is_rejected_in_validate`, `wrong_ecdsa_key_switch_is_rejected_in_validate`
 - `tests_consumer.cairo`: `consumer_rejects_ecdsa_only_from_migrated_account`
 - New in `tests_invariants.cairo`, each run on the baseline SHAKE-256 verifier and on the small
-  verifier: `every_single_felt_change_to_the_signature_is_rejected` (all 62 positions),
+  verifier: `every_single_felt_change_to_the_signature_is_rejected` and
+  `every_single_felt_change_is_rejected_on_the_small_verifier` (all 62 positions),
   `random_ecdsa_halves_and_random_hashes_are_rejected` (16 draws each),
   `malformed_signature_lengths_return_zero` (10 lengths and two layouts),
   `declares_need_both_signatures`
@@ -218,5 +219,5 @@ classes. SECURITY.md question 2 asks the review to confirm it.
 ## Count
 
 12 contract invariants and one off-chain check. Only INV-4 needed no new test.
-`tests_invariants.cairo` adds 15 tests across the other eleven: gaps in INV-1, 2, 3, 5, 8, 9, 10, 11
+`tests_invariants.cairo` adds 16 tests across the other eleven: gaps in INV-1, 2, 3, 5, 8, 9, 10, 11
 and 12, one missing case in INV-6, and the guard's documented limit in INV-7.

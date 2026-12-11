@@ -67,7 +67,7 @@ eleven checks, the script is a second look.
 
 ## Change the number of tests
 
-`scripts/cairo_tests.mjs` checks the number of passing tests exactly: 199 in `contracts/` and 9 in
+`scripts/cairo_tests.mjs` checks the number of passing tests exactly: 200 in `contracts/` and 9 in
 `recovery/` (main, 2026-12-11). A pull request that adds or removes tests updates `EXPECTED` in
 that file in the same pull request, so the change shows in review. An `#[ignore]`d or filtered test
 also fails the check. If a package gains a second test target, the script fails until it counts

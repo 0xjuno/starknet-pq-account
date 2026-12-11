@@ -363,7 +363,7 @@ commit `5145a818c9512b4a443507d3375e75dae3076af6`.
 ```sh
 cd contracts
 scarb build
-scarb cairo-test          # 199 tests
+scarb cairo-test          # 200 tests
 
 cd ../signer
 npm install

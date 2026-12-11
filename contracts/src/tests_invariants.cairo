@@ -16,7 +16,10 @@ use crate::migratable::HybridMigratableAccount::{
     INVALID_FALCON_KEY, INVALID_PROOF, INVALID_VERIFIER, NOT_REGISTERED, NO_ECDSA_KEY, ONLY_SELF,
 };
 use crate::migratable::LegacyOzLikeAccount::{ILegacyDispatcher, ILegacyDispatcherTrait};
-use crate::migratable::{HybridMigratableAccount, IMigratableDispatcher, IMigratableDispatcherTrait};
+use crate::migratable::{
+    HybridMigratableAccount, IMigratableDispatcher, IMigratableDispatcherTrait,
+    LegacyOzLikeAccount,
+};
 use crate::tests_migration::{deploy_legacy, hybrid_sig, migrate};
 use crate::tests_rotation_fixture::{ecdsa_rotation_proof, falcon_pk_b, falcon_rotation_proof};
 use crate::tests_wallets_fixture::{
@@ -274,9 +277,16 @@ fn assert_bootstrap_state(address: ContractAddress) {
 // ---------------------------------------------------------------- INV-1 both signatures
 // Each INV-1 test runs on the baseline SHAKE-256 verifier and on the small verifier.
 
-/// An account migrated to `verifier_class_hash`.
+/// An account migrated to `verifier_class_hash`. The salt is the class hash, so one test can
+/// deploy one account per verifier.
 fn migrated_to(verifier_class_hash: ClassHash) -> ContractAddress {
-    let address = upgraded_only();
+    let (address, _) = deploy_syscall(
+        LegacyOzLikeAccount::TEST_CLASS_HASH, verifier_class_hash.into(), array![ECDSA_PK].span(), false,
+    )
+        .unwrap_syscall();
+    starknet::testing::set_contract_address(address);
+    ILegacyDispatcher { contract_address: address }
+        .upgrade(HybridMigratableAccount::TEST_CLASS_HASH.try_into().unwrap());
     migrate_raw(address, ECDSA_PK, falcon_pk(), verifier_class_hash, hybrid_sig()).unwrap_syscall();
     address
 }
@@ -285,19 +295,27 @@ fn both_verifiers() -> Array<ClassHash> {
     array![verifier(), small()]
 }
 
-#[test]
-fn every_single_felt_change_to_the_signature_is_rejected() {
+/// Every single-felt change to the signature makes `is_valid_signature` answer 0. One test per
+/// verifier: the 62 checks on both would exceed the default test gas.
+fn assert_every_single_felt_change_is_rejected(verifier_class_hash: ClassHash) {
     let sig = hybrid_sig();
     assert_eq!(sig.len(), 62);
-    for v in both_verifiers() {
-        let account = IHybridAccountDispatcher { contract_address: migrated_to(v) };
-        assert_eq!(account.is_valid_signature(MSG, sig.clone()), starknet::VALIDATED);
-        for i in 0..sig.len() {
-            let result = account.is_valid_signature(MSG, changed_at(sig.span(), i, 1));
-            let vh: felt252 = v.into();
-            assert!(result == 0, "verifier {vh}: felt {i} + 1 still verifies");
-        }
+    let account = IHybridAccountDispatcher { contract_address: migrated_to(verifier_class_hash) };
+    assert_eq!(account.is_valid_signature(MSG, sig.clone()), starknet::VALIDATED);
+    for i in 0..sig.len() {
+        let result = account.is_valid_signature(MSG, changed_at(sig.span(), i, 1));
+        assert!(result == 0, "felt {i} + 1 still verifies");
     }
+}
+
+#[test]
+fn every_single_felt_change_to_the_signature_is_rejected() {
+    assert_every_single_felt_change_is_rejected(verifier());
+}
+
+#[test]
+fn every_single_felt_change_is_rejected_on_the_small_verifier() {
+    assert_every_single_felt_change_is_rejected(small());
 }
 
 #[test]
