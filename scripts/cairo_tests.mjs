@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 /** Passing tests per package, measured on main 78350fc on 2026-11-27 (scarb 2.18.0) */
-export const EXPECTED = { contracts: 109, recovery: 7 }
+export const EXPECTED = { contracts: 109, recovery: 9 }
 
 const SUMMARY = /^test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored; (\d+) filtered out;/gm
 
