@@ -38,7 +38,7 @@ const split = (calldata, keyLen) => calldata.slice(keyLen + 4);
 // Entering PQ-only.
 refuses("pqOnlyCalls refuses without acceptUnreviewedVerifier", () => pqOnlyCalls(ACCOUNT, current, { verifierClass: PQ512 }), /acceptUnreviewedVerifier/);
 refuses("pqOnlyCalls refuses a hybrid verifier", () => pqOnlyCalls(ACCOUNT, current, { verifierClass: SHAKE, acceptUnreviewedVerifier: true }), /not in allowedVerifiers/);
-const enter = pqOnlyCalls(ACCOUNT, current, { verifierClass: PQ512, upgradeTo: V2, acceptUnreviewedVerifier: true });
+const enter = pqOnlyCalls(ACCOUNT, current, { verifierClass: PQ512, upgradeTo: V2, acceptUnreviewedVerifier: true, allowedUpgradeClasses: { [V2]: "test V2 class" } });
 const enterProof = split(enter[1].calldata, 29);
 check("pqOnlyCalls: upgrade first, then set_pq_key", enter.length === 2 && enter[0].entrypoint === "upgrade" && enter[1].entrypoint === "set_pq_key");
 check("pqOnlyCalls: set_pq_key calldata matches the V2 ABI, same key, Falcon-only verifier", same(enter[1].calldata,

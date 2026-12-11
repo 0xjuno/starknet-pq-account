@@ -4,10 +4,14 @@
 // The older-version defaults still apply when the ABI does not list the reader.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shortString } from "starknet";
-import { classifyClass, inspectAccount, migrationCalls } from "./pq_account_kit.mjs";
+import { Account, RpcProvider, Signer, constants, shortString } from "starknet";
+import { readFileSync } from "node:fs";
+import { ALLOWED_CHAIN_IDS, HybridSigner, KNOWN_MIGRATABLE_CLASSES, KNOWN_V2_CLASSES, KNOWN_VERIFIERS, PQ_ONLY_VERIFIERS, assertTestnetChain,
+  classifyClass, deriveAccountKeys, executeMigration, inspectAccount, migrationCalls, pqOnlyCalls, prepareKeys, sendSimulated, setPqKeyCalls } from "./pq_account_kit.mjs";
+import { ROOTS } from "./config.mjs";
 
 const ADDRESS = "0x123";
+const { SN_SEPOLIA: SEPOLIA, SN_MAIN: MAINNET } = constants.StarknetChainId;
 const fn = (name, inputs = []) => ({ type: "function", name, inputs: inputs.map((n) => ({ name: n })) });
 const ARGENT_BASE = [fn("get_name"), fn("get_version"), fn("upgrade", ["new_implementation", "data"])];
 const ABI = {
@@ -27,7 +31,7 @@ let nextClass = 0xc1a5500;
  * A provider for one account. `values` maps an entrypoint to its result (array of felts);
  * `fail` lists entrypoints whose call throws, as an RPC timeout would. Records every call.
  */
-function provider(abiName, { values = {}, fail = [], storage = "0x0" } = {}) {
+function provider(abiName, { values = {}, fail = [], storage = "0x0", chainId = SEPOLIA } = {}) {
   const classHash = "0x" + (nextClass++).toString(16);
   const calls = [];
   const v = VERSION[abiName] || [];
@@ -39,6 +43,7 @@ function provider(abiName, { values = {}, fail = [], storage = "0x0" } = {}) {
   };
   return {
     calls,
+    getChainId: async () => chainId,
     getClassHashAt: async () => classHash,
     getClassByHash: async () => ({ sierra_program: ["0x1"], abi: ABI[abiName] }),
     getStorageAt: async () => storage,
@@ -161,4 +166,255 @@ test("OpenZeppelin: migratable; storage the migration writes already in use: ref
   const used = await ok(provider("openzeppelin", { storage: "0x1" }));
   assert.equal(used.migratable, false);
   assert.match(used.reason, /already in use/);
+});
+
+// Network guard: class hashes are the same on every chain, so everything that builds or signs a
+// transaction refuses any chain but Sepolia; inspectAccount still reads anywhere (mainnet surveys).
+const OPENZEPPELIN_INFO = async (chainId) => ok(provider("openzeppelin", { chainId }));
+const NOT_MIGRATED = { migratableClass: "0x1", verifierClass: "0x2" };
+
+test("network: only SN_SEPOLIA is allowed, in felt or short-string form", () => {
+  assert.deepEqual([...ALLOWED_CHAIN_IDS], [SEPOLIA]);
+  assert.ok(Object.isFrozen(ALLOWED_CHAIN_IDS));
+  for (const id of [SEPOLIA, "SN_SEPOLIA", BigInt(SEPOLIA), SEPOLIA.toUpperCase().replace("0X", "0x")]) assertTestnetChain(id);
+  for (const id of [MAINNET, "SN_MAIN", BigInt(MAINNET)]) assert.throws(() => assertTestnetChain(id), /refused on SN_MAIN \(0x534e5f4d41494e\).*testnet only/);
+  assert.throws(() => assertTestnetChain(shortString.encodeShortString("SN_GOERLI")), /refused on SN_GOERLI/);
+  for (const id of [undefined, null, "", {}, "not a short string because it is far too long"]) assert.throws(() => assertTestnetChain(id), /no readable chain id/);
+});
+test("network: inspectAccount reads on any chain and records it in info.chainId", async () => {
+  const sepolia = await OPENZEPPELIN_INFO(SEPOLIA);
+  assert.equal(sepolia.chainId, SEPOLIA);
+  const mainnet = await OPENZEPPELIN_INFO(MAINNET);
+  assert.deepEqual([mainnet.chainId, mainnet.migratable], [MAINNET, true]);
+  assert.equal((await OPENZEPPELIN_INFO("SN_SEPOLIA")).chainId, SEPOLIA);
+  const noChain = provider("openzeppelin");
+  delete noChain.getChainId;
+  await assert.rejects(ok(noChain), /no getChainId/);
+});
+test("network: migrationCalls passes the gate on Sepolia", async () => {
+  const info = { ...(await OPENZEPPELIN_INFO(SEPOLIA)), migratable: false, reason: "test" };
+  assert.throws(() => migrationCalls(info, {}, NOT_MIGRATED), /not migratable: test/);
+});
+test("network: migrationCalls refuses a mainnet account first, whatever else is passed", async () => {
+  const info = await OPENZEPPELIN_INFO(MAINNET);
+  assert.throws(() => migrationCalls(info, {}, { ...NOT_MIGRATED, acceptDroppedProtections: true }), /^Error: migrationCalls.*refused on SN_MAIN.*testnet only/);
+  assert.throws(() => migrationCalls({ ...info, chainId: "0x1234" }, {}, NOT_MIGRATED), /refused on .*0x1234.*SN_SEPOLIA/);
+});
+test("network: migrationCalls refuses an info without a chain id (not from inspectAccount)", () => {
+  const handMade = { address: ADDRESS, kind: "openzeppelin", migratable: true, needs: [], drops: [] };
+  assert.throws(() => migrationCalls(handMade, {}, NOT_MIGRATED), /info\.chainId from inspectAccount.*no readable chain id/);
+});
+test("network: the reserved mainnet option names are refused on every chain, Sepolia included", async () => {
+  for (const chain of [MAINNET, SEPOLIA]) {
+    const info = await OPENZEPPELIN_INFO(chain);
+    for (const optIn of [{ allowMainnet: true }, { allowMainnet: false }, { mainnetAck: "I understand" }, { allowMainnet: true, mainnetAck: "I understand" }]) {
+      assert.throws(() => migrationCalls(info, {}, { ...NOT_MIGRATED, ...optIn }), /allowMainnet and mainnetAck are reserved option names and are refused on every chain/);
+    }
+    assert.throws(() => assertTestnetChain(chain, { allowMainnet: true, mainnetAck: "I understand" }), /reserved option names and are refused on every chain/);
+  }
+  const s = recordingSigner({ allowMainnet: true });
+  await assert.rejects(s.signTransaction(CALL, invokeDetails(SEPOLIA)), /reserved option names and are refused on every chain/);
+  assert.equal(s.signed, 0);
+});
+
+// HybridSigner: signRaw replaced by a recorder, so these run without Falcon keys.
+function recordingSigner(network) {
+  const s = new HybridSigner({ ecdsaPrivateKey: "0x1" }, network);
+  s.signed = 0;
+  s.signRaw = async () => { s.signed++; return ["0x1", "0x2"]; };
+  return s;
+}
+const bounds = { l1_gas: { max_amount: 0n, max_price_per_unit: 0n }, l2_gas: { max_amount: 0n, max_price_per_unit: 0n }, l1_data_gas: { max_amount: 0n, max_price_per_unit: 0n } };
+const invokeDetails = (chainId) => ({
+  walletAddress: ADDRESS, chainId, cairoVersion: "1", nonce: 0n, version: "0x3", resourceBounds: bounds, tip: 0n,
+  paymasterData: [], accountDeploymentData: [], nonceDataAvailabilityMode: "L1", feeDataAvailabilityMode: "L1",
+});
+const typedData = (chainId) => ({
+  types: {
+    StarknetDomain: [{ name: "name", type: "shortstring" }, { name: "version", type: "shortstring" }, { name: "chainId", type: "shortstring" }, { name: "revision", type: "shortstring" }],
+    Note: [{ name: "text", type: "shortstring" }],
+  },
+  primaryType: "Note",
+  domain: { name: "kit-test", version: "1", chainId, revision: "1" },
+  message: { text: "hello" },
+});
+const CALL = [{ contractAddress: ADDRESS, entrypoint: "transfer", calldata: [] }];
+
+test("network: HybridSigner signs transactions and typed data for Sepolia", async () => {
+  const s = recordingSigner();
+  await s.signTransaction(CALL, invokeDetails(SEPOLIA));
+  await s.signMessage(typedData("SN_SEPOLIA"), ADDRESS);
+  assert.equal(s.signed, 2);
+});
+test("network: HybridSigner refuses mainnet, other chains and a missing chain id before signing", async () => {
+  const s = recordingSigner();
+  for (const id of [MAINNET, "0x1234", undefined]) {
+    await assert.rejects(s.signTransaction(CALL, invokeDetails(id)), /HybridSigner\.signTransaction: (refused on|no readable chain id)/);
+  }
+  await assert.rejects(s.signDeployAccountTransaction({ ...invokeDetails(MAINNET), classHash: "0x1", constructorCalldata: [], addressSalt: "0x1", contractAddress: ADDRESS }), /HybridSigner\.signDeployAccountTransaction: refused on SN_MAIN/);
+  await assert.rejects(s.signDeclareTransaction({ ...invokeDetails(MAINNET), classHash: "0x1", compiledClassHash: "0x1", senderAddress: ADDRESS }), /HybridSigner\.signDeclareTransaction: refused on SN_MAIN/);
+  await assert.rejects(s.signMessage(typedData("SN_MAIN"), ADDRESS), /HybridSigner\.signMessage: refused on SN_MAIN/);
+  const { chainId, ...noChainDomain } = typedData("SN_SEPOLIA").domain;
+  await assert.rejects(s.signMessage({ ...typedData("SN_SEPOLIA"), domain: noChainDomain }, ADDRESS), /no readable chain id/);
+  const optedIn = recordingSigner({ allowMainnet: true, mainnetAck: "I understand" });
+  await assert.rejects(optedIn.signTransaction(CALL, invokeDetails(MAINNET)), /reserved option names and are refused/);
+  assert.equal(s.signed + optedIn.signed, 0);
+});
+
+// Review follow-ups: chain id forms, typed data domain types, deploy and declare on Sepolia.
+test("network: chain id forms (decimal string, leading zero, number) and a lowercase short string", () => {
+  assertTestnetChain(BigInt(SEPOLIA).toString());
+  assertTestnetChain("0x0" + SEPOLIA.slice(2));
+  assert.throws(() => assertTestnetChain("sn_sepolia"), /refused on sn_sepolia \(0x736e5f7365706f6c6961\)/);
+  assert.throws(() => assertTestnetChain(0x1234), /refused on 0x1234/);
+  assert.throws(() => assertTestnetChain(Number.NaN), /no readable chain id/);
+});
+test("network: HybridSigner signs deploy-account and declare transactions for Sepolia", async () => {
+  const s = recordingSigner();
+  await s.signDeployAccountTransaction({ ...invokeDetails(SEPOLIA), classHash: "0x1", constructorCalldata: [], addressSalt: "0x1", contractAddress: ADDRESS });
+  await s.signDeclareTransaction({ ...invokeDetails(SEPOLIA), classHash: "0x1", compiledClassHash: "0x1", senderAddress: ADDRESS });
+  assert.equal(s.signed, 2);
+});
+test("network: HybridSigner.signMessage needs chainId in the domain type, not only in the domain", async () => {
+  const s = recordingSigner();
+  const noField = typedData("SN_SEPOLIA");
+  noField.types = { ...noField.types, StarknetDomain: noField.types.StarknetDomain.filter((f) => f.name !== "chainId") };
+  await assert.rejects(s.signMessage(noField, ADDRESS), /StarknetDomain type has no chainId field/);
+  const noDomainType = typedData("SN_SEPOLIA");
+  delete noDomainType.types.StarknetDomain;
+  await assert.rejects(s.signMessage(noDomainType, ADDRESS), /without a recognised domain type/);
+  // Revision 0 (StarkNetDomain, no revision field) with chainId: signed on Sepolia, refused on mainnet.
+  const legacy = (chainId) => ({
+    types: { StarkNetDomain: [{ name: "name", type: "felt" }, { name: "version", type: "felt" }, { name: "chainId", type: "felt" }], Note: [{ name: "text", type: "felt" }] },
+    primaryType: "Note", domain: { name: "kit-test", version: "1", chainId }, message: { text: "hello" },
+  });
+  await s.signMessage(legacy("SN_SEPOLIA"), ADDRESS);
+  await assert.rejects(s.signMessage(legacy("SN_MAIN"), ADDRESS), /refused on SN_MAIN/);
+  const legacyNoField = legacy("SN_SEPOLIA");
+  legacyNoField.types.StarkNetDomain = legacyNoField.types.StarkNetDomain.filter((f) => f.name !== "chainId");
+  await assert.rejects(s.signMessage(legacyNoField, ADDRESS), /StarkNetDomain type has no chainId field/);
+  assert.equal(s.signed, 1);
+});
+
+// The migratable class and executeMigration. Real keys from Hardhat's public test words, so the
+// proof in migrationArgs is built for real (offline; nothing is sent).
+const MIGRATABLE = Object.keys(KNOWN_MIGRATABLE_CLASSES)[0];
+const BASELINE = Object.keys(KNOWN_VERIFIERS)[0];
+let testKeys;
+const keysForTest = () => (testKeys ??= prepareKeys(deriveAccountKeys("test test test test test test test test test test test junk", 0, "pq"),
+  JSON.parse(readFileSync(ROOTS, "utf8"))));
+const PINNED = { migratableClass: MIGRATABLE, verifierClass: BASELINE };
+
+test("migratable class: only the pinned HybridMigratableAccount is installed", async () => {
+  assert.equal(MIGRATABLE, "0x5faf94f20ce4b58b22805b4199b889adb302904301890d3d723bea7b62a9f72");
+  const info = await OPENZEPPELIN_INFO(SEPOLIA);
+  const calls = migrationCalls(info, keysForTest(), PINNED);
+  assert.deepEqual(calls.map((c) => [c.entrypoint, c.calldata[0]]), [["upgrade", MIGRATABLE], ["migrate", keysForTest().ecdsaPublicKey]]);
+  // testnet-v2's V2 is deprecated (no check on upgrade): refused by default and in a caller's own list.
+  const OLD_V2 = "0x7c7c9de03f30291427331176d5e64922c6f457c0ebf86ce09555f485091b154";
+  assert.deepEqual(Object.keys(KNOWN_MIGRATABLE_CLASSES), [MIGRATABLE]);
+  assert.throws(() => migrationCalls(info, keysForTest(), { ...PINNED, migratableClass: OLD_V2, setupClass: "0x0" }), /is deprecated and refused in any list/);
+  assert.throws(() => migrationCalls(info, keysForTest(), { ...PINNED, migratableClass: OLD_V2, setupClass: "0x0", allowedMigratableClasses: { [OLD_V2]: "listed anyway" } }), /is deprecated and refused in any list/);
+  for (const other of ["0x1", "0x4b067679dbb29516dd79fba49ba1f1b2bc3973b33c74881ff56098d19e27a78", "not a hash", undefined]) {
+    assert.throws(() => migrationCalls(info, keysForTest(), { ...PINNED, migratableClass: other }), /is not in allowedMigratableClasses/);
+  }
+  // A wallet that reviewed another build passes its own list.
+  const own = migrationCalls(info, keysForTest(), { ...PINNED, migratableClass: "0x1", allowedMigratableClasses: { "0x1": "reviewed build" } });
+  assert.equal(own[0].calldata[0], "0x1");
+});
+
+// executeMigration with a real starknet.js Account on an RpcProvider whose network methods are
+// stubbed: invokeFunction records what would be sent, and a recording signer sees the chain id
+// that goes into the signed transaction hash. Nothing leaves the process.
+class RecordingSigner extends Signer {
+  constructor() { super("0x1"); this.chains = []; }
+  async signTransaction(transactions, details) { this.chains.push(details.chainId); return super.signTransaction(transactions, details); }
+}
+function realAccount(chainId, address = ADDRESS) {
+  const provider = new RpcProvider({ nodeUrl: "http://127.0.0.1:9" });
+  const sent = [];
+  provider.getChainId = async () => chainId;
+  provider.getNonceForAddress = async () => "0x0";
+  provider.invokeFunction = async (invocation, details) => { sent.push({ invocation, details }); return { transaction_hash: "0xabc" }; };
+  const signer = new RecordingSigner();
+  return { account: new Account({ provider, address, signer, cairoVersion: "1" }), sent, signer };
+}
+const SEND = { resourceBounds: bounds, tip: 7n, nonce: 0n };
+
+test("executeMigration: a real Account on Sepolia signs for the provider's chain, which details cannot override", async () => {
+  const info = await OPENZEPPELIN_INFO(SEPOLIA);
+  const { account, sent, signer } = realAccount(SEPOLIA);
+  const r = await executeMigration(account, info, keysForTest(), PINNED, { ...SEND, chainId: MAINNET });
+  assert.equal(r.transaction_hash, "0xabc");
+  assert.deepEqual(signer.chains, [SEPOLIA]);
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].invocation.calldata.map((x) => BigInt(x)).includes(BigInt(MIGRATABLE)));
+});
+test("executeMigration: the same address in other spellings passes (0x0123, 0x123, upper case)", async () => {
+  const info = await OPENZEPPELIN_INFO(SEPOLIA);
+  for (const [accountAddress, infoAddress] of [["0x0123", "0x123"], ["0x123", "0x0123"], ["0X123", "0x123"], ["0x123", "0X0123"]]) {
+    const { account, sent } = realAccount(SEPOLIA, accountAddress);
+    await executeMigration(account, { ...info, address: infoAddress }, keysForTest(), PINNED, SEND);
+    assert.equal(sent.length, 1, `${accountAddress} and ${infoAddress}`);
+  }
+});
+test("executeMigration: refuses a mainnet Account even with info read on Sepolia, and the reserved names on Sepolia", async () => {
+  const info = await OPENZEPPELIN_INFO(SEPOLIA);
+  const main = realAccount(MAINNET);
+  await assert.rejects(executeMigration(main.account, info, keysForTest(), PINNED, SEND), /executeMigration \(signing account\): refused on SN_MAIN/);
+  const sep = realAccount(SEPOLIA);
+  for (const optIn of [{ allowMainnet: true }, { allowMainnet: false }, { mainnetAck: "I understand" }]) {
+    await assert.rejects(executeMigration(sep.account, info, keysForTest(), { ...PINNED, ...optIn }, SEND), /reserved option names and are refused on every chain/);
+  }
+  assert.equal(main.sent.length + sep.sent.length + main.signer.chains.length + sep.signer.chains.length, 0);
+});
+test("executeMigration: refuses an info from another chain, without a chain id, or for another address", async () => {
+  const { account, sent } = realAccount(SEPOLIA);
+  const info = await OPENZEPPELIN_INFO(SEPOLIA);
+  await assert.rejects(executeMigration(account, { ...info, chainId: MAINNET }, keysForTest(), PINNED, SEND), /info\.chainId 0x534e5f4d41494e is not the signing account's chain/);
+  const { chainId, ...noChain } = info;
+  await assert.rejects(executeMigration(account, noChain, keysForTest(), PINNED, SEND), /is not the signing account's chain/);
+  await assert.rejects(executeMigration(realAccount(SEPOLIA, "0x999").account, info, keysForTest(), PINNED, SEND), /info\.address 0x123 is not the signing account 0x999/);
+  assert.equal(sent.length, 0);
+});
+test("executeMigration: only the starknet.js Account class itself (no WalletAccount, subclass, override or look-alike)", async () => {
+  const info = await OPENZEPPELIN_INFO(SEPOLIA);
+  const wallet = realAccount(SEPOLIA);
+  wallet.account.walletProvider = { request: async () => { throw new Error("must not be asked"); } };
+  await assert.rejects(executeMigration(wallet.account, info, keysForTest(), PINNED, SEND), /refused for a WalletAccount/);
+  class Sub extends Account {}
+  const sub = realAccount(SEPOLIA);
+  Object.setPrototypeOf(sub.account, Sub.prototype);
+  await assert.rejects(executeMigration(sub.account, info, keysForTest(), PINNED, SEND), /needs a starknet\.js Account/);
+  const overridden = realAccount(SEPOLIA);
+  overridden.account.execute = async () => ({ transaction_hash: "0xbad" });
+  await assert.rejects(executeMigration(overridden.account, info, keysForTest(), PINNED, SEND), /needs a starknet\.js Account/);
+  const lookAlike = { address: ADDRESS, provider: { getChainId: async () => SEPOLIA }, execute: async () => ({ transaction_hash: "0xbad" }) };
+  await assert.rejects(executeMigration(lookAlike, info, keysForTest(), PINNED, SEND), /needs a starknet\.js Account/);
+  assert.equal(wallet.sent.length + sub.sent.length + overridden.sent.length, 0);
+});
+
+// upgradeTo in setPqKeyCalls and pqOnlyCalls: only a KNOWN_V2_CLASSES build, and none until PR #19.
+test("upgradeTo: setPqKeyCalls and pqOnlyCalls install only a KNOWN_V2_CLASSES build (none yet), never the deprecated V2", () => {
+  assert.deepEqual(Object.keys(KNOWN_V2_CLASSES), []);
+  const OLD_V2 = "0x7c7c9de03f30291427331176d5e64922c6f457c0ebf86ce09555f485091b154";
+  const k = keysForTest();
+  const [PQ512] = Object.keys(PQ_ONLY_VERIFIERS);
+  for (const list of [undefined, { [OLD_V2]: "listed anyway" }]) {
+    assert.throws(() => setPqKeyCalls(ADDRESS, k, k, { verifierClass: BASELINE, upgradeTo: OLD_V2, allowedUpgradeClasses: list }), /upgradeTo class .* is deprecated and refused in any list/);
+    assert.throws(() => pqOnlyCalls(ADDRESS, k, { verifierClass: PQ512, upgradeTo: OLD_V2, acceptUnreviewedVerifier: true, allowedUpgradeClasses: list }), /upgradeTo class .* is deprecated and refused in any list/);
+  }
+  assert.equal(setPqKeyCalls(ADDRESS, k, k, { verifierClass: BASELINE })[0].entrypoint, "set_pq_key"); // no upgradeTo: no list needed
+  for (const other of ["0xa2", MIGRATABLE, "not a hash", null]) {
+    assert.throws(() => setPqKeyCalls(ADDRESS, k, k, { verifierClass: BASELINE, upgradeTo: other }), /upgradeTo class .* is not in allowedUpgradeClasses/);
+    assert.throws(() => pqOnlyCalls(ADDRESS, k, { verifierClass: PQ512, upgradeTo: other, acceptUnreviewedVerifier: true }), /upgradeTo class .* is not in allowedUpgradeClasses/);
+  }
+  assert.equal(setPqKeyCalls(ADDRESS, k, k, { verifierClass: BASELINE, upgradeTo: "0xa2", allowedUpgradeClasses: { "0xa2": "reviewed build" } })[0].calldata[0], "0xa2");
+});
+test("sendSimulated: refuses a WalletAccount before asking anything", async () => {
+  const wallet = realAccount(SEPOLIA);
+  wallet.account.walletProvider = { request: async () => { throw new Error("must not be asked"); } };
+  wallet.account.simulateTransaction = async () => { throw new Error("must not simulate"); };
+  await assert.rejects(sendSimulated(wallet.account, [], { what: "set_pq_key" }), /^Error: set_pq_key: refused for a WalletAccount/);
+  assert.equal(wallet.sent.length, 0);
 });

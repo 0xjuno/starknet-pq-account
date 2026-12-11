@@ -56,7 +56,7 @@ check("the proof's ECDSA half is by the current classical key over that message"
   ec.starkCurve.verify(new ec.starkCurve.Signature(BigInt(proof[0]), BigInt(proof[1])), message.slice(2).padStart(64, "0"), ec.starkCurve.getPublicKey(ecdsaPrivateKey)));
 check("the proof is a hybrid signature: 2 ECDSA felts and 60 Falcon felts", proof.length === 62);
 
-const withSetup = setPqKeyCalls(ACCOUNT, current, next, { verifierClass: SHAKE, setupClass: SETUP, upgradeTo: V2, allowedVerifiers });
+const withSetup = setPqKeyCalls(ACCOUNT, current, next, { verifierClass: SHAKE, setupClass: SETUP, upgradeTo: V2, allowedVerifiers, allowedUpgradeClasses: { [V2]: "test V2 class" } });
 check("upgradeTo puts the class upgrade first in the same transaction", withSetup.length === 2 &&
   withSetup[0].entrypoint === "upgrade" && withSetup[0].calldata.join() === V2 && withSetup[1].entrypoint === "set_pq_key");
 check("the setup class is passed after the verifier", BigInt(withSetup[1].calldata[next.falconFelts.length + 2]) === BigInt(SETUP));

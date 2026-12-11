@@ -5,7 +5,7 @@
 //
 // The on-chain behaviour of the switch itself is tested in contracts/src/tests_guard.cairo.
 import { readFileSync } from "node:fs";
-import { switchVerifier, verifierSwitchCalls } from "./pq_account_kit.mjs";
+import { sendSimulated, switchVerifier, verifierSwitchCalls } from "./pq_account_kit.mjs";
 import { TARGET } from "./config.mjs";
 
 const abi = (name) => JSON.parse(readFileSync(`${TARGET}/pq_hybrid_${name}.contract_class.json`, "utf8")).abi;
@@ -19,18 +19,25 @@ const CLASSES = {
 const ACCOUNT = "0x111", GUARD = "0x222", NOT_A_GUARD = "0x333", OTHER_ACCOUNT = "0x444";
 const contracts = { [ACCOUNT]: "0xa1", [GUARD]: "0xc1", [NOT_A_GUARD]: "0xb1", [OTHER_ACCOUNT]: "0xb1" };
 let registered = 1n;
+const SEPOLIA = "0x534e5f5345504f4c4941", MAINNET = "0x534e5f4d41494e";
+let chain = SEPOLIA;
+let reads = 0; // getClassHashAt, getClassByHash and callContract calls
 
 const provider = {
+  async getChainId() { return chain; },
   async getClassHashAt(address) {
+    reads++;
     const c = contracts[address];
     if (!c) throw new Error("contract not found");
     return c;
   },
   async getClassByHash(h) {
+    reads++;
     if (!CLASSES[h]) throw new Error("class hash not found");
     return { sierra_program: ["0x1"], abi: CLASSES[h] };
   },
   async callContract({ contractAddress, entrypoint }) {
+    reads++;
     if (contractAddress !== ACCOUNT) throw new Error("unexpected call");
     if (entrypoint === "is_falcon_registered") return [`0x${registered.toString(16)}`];
     if (entrypoint === "get_verifier_class_hash") return ["0xb1"];
@@ -41,9 +48,9 @@ const provider = {
 let failed = 0;
 const check = (name, ok, detail = "") => { if (!ok) failed++; console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? ": " + detail : ""}`); };
 const allowed = ["0xb1", "0xb2", "0xb3", "0x0", "0x999", "0xc1"];
-async function refuses(name, args, pattern) {
+async function refuses(name, args, pattern, p = provider) {
   try {
-    await verifierSwitchCalls(provider, ...args);
+    await verifierSwitchCalls(p, ...args);
     check(name, false, "did not throw");
   } catch (e) {
     check(name, pattern.test(e.message), e.message);
@@ -74,6 +81,19 @@ registered = 1n;
 const other = await verifierSwitchCalls(provider, ACCOUNT, "0xb3", { guard: GUARD, allowed });
 check("other-scheme verifier passes the read-only checks (the guard catches it)", other.length === 2);
 
+// Network guard: the same class hashes would work on mainnet once declared there, so the switch
+// is built only on Sepolia, before any other read. The reserved mainnet option names are refused.
+chain = MAINNET;
+reads = 0;
+await refuses("mainnet provider", [ACCOUNT, "0xb2", { guard: GUARD, allowed }], /^verifierSwitchCalls: refused on SN_MAIN.*testnet only/);
+await refuses("mainnet with the opt-in options", [ACCOUNT, "0xb2", { guard: GUARD, allowed, allowMainnet: true, mainnetAck: "I understand" }], /allowMainnet and mainnetAck are reserved option names and are refused/);
+chain = "0x1234";
+await refuses("another chain", [ACCOUNT, "0xb2", { guard: GUARD, allowed }], /refused on .*0x1234.*SN_SEPOLIA/);
+check("the three network refusals came before any class or contract read", reads === 0, `${reads} reads`);
+chain = SEPOLIA;
+const { getChainId, ...noChainProvider } = provider;
+await refuses("provider without getChainId", [ACCOUNT, "0xb2", { guard: GUARD, allowed }], /no getChainId/, noChainProvider);
+
 // switchVerifier passes an explicit tip to both the simulation and the send, and leaves it out
 // when none is given so that starknet.js estimates one (Sepolia evicts zero-tip transactions).
 const seen = {};
@@ -95,5 +115,17 @@ check("switchVerifier sends with the simulated bounds and the tip", seen.execute
 
 await switchVerifier(stub, "0xb2", { guard: GUARD, allowed });
 check("switchVerifier without a tip leaves it to starknet.js", seen.simulate && !("tip" in seen.simulate) && !("tip" in seen.execute), JSON.stringify([seen.simulate, seen.execute], (k, v) => typeof v === "bigint" ? `${v}n` : v));
+
+delete seen.simulate; delete seen.execute;
+chain = MAINNET;
+reads = 0;
+const mainnetSwitch = await switchVerifier(stub, "0xb2", { guard: GUARD, allowed }).then(() => null, (e) => e.message);
+check("switchVerifier on mainnet: refused before simulating or sending",
+  /refused on SN_MAIN/.test(mainnetSwitch ?? "") && !seen.simulate && !seen.execute && reads === 0, `${mainnetSwitch ?? "did not throw"} (${reads} reads)`);
+// sendSimulated (also used for set_pq_key and PQ-only calls) checks the Account's chain itself.
+const mainnetSend = await sendSimulated(stub, calls, { what: "set_pq_key" }).then(() => null, (e) => e.message);
+check("sendSimulated on mainnet: refused before simulating or sending",
+  /^set_pq_key: refused on SN_MAIN/.test(mainnetSend ?? "") && !seen.simulate && !seen.execute, mainnetSend ?? "did not throw");
+chain = SEPOLIA;
 
 process.exit(failed ? 1 : 0);

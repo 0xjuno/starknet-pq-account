@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { verifierLabel } from "./page_verifier.mjs";
-import { KNOWN_VERIFIERS } from "./pq_account_kit.mjs";
+import { DEPRECATED_MIGRATABLE_CLASSES, KNOWN_MIGRATABLE_CLASSES, KNOWN_V2_CLASSES, KNOWN_VERIFIERS } from "./pq_account_kit.mjs";
 import { ALLOWED_VERIFIERS, MIGRATABLE_CLASS, RELEASE, pinnedVerifier, selectedVerifier, verifierClass } from "./verifiers.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -40,6 +40,19 @@ check("a pinned hash maps to its id", pinnedVerifier("0x" + SMALL.slice(2).toUpp
 check("ALLOWED_VERIFIERS holds both SHAKE verifiers, not Poseidon",
   ALLOWED_VERIFIERS.length === 2 && ALLOWED_VERIFIERS.includes(SMALL) && ALLOWED_VERIFIERS.includes(BASELINE) && !ALLOWED_VERIFIERS.includes(POSEIDON));
 check("MIGRATABLE_CLASS is pinned", MIGRATABLE_CLASS === MIGRATABLE);
+{
+  // The kit installs testnet-v1's HybridMigratableAccount, plus KNOWN_V2_CLASSES (empty until
+  // PR #19 pins testnet-v2.1's V2; this block then compares it with that manifest).
+  // testnet-v2's V2 is deprecated (M1): listed in DEPRECATED_MIGRATABLE_CLASSES, in no allow list.
+  const v2 = BigInt(JSON.parse(readFileSync(join(HERE, "../release/testnet-v2.json"), "utf8")).classes.HybridMigratableAccountV2.class_hash);
+  const keys = (o) => Object.keys(o).map((h) => BigInt(h));
+  check("the kit's KNOWN_MIGRATABLE_CLASSES are testnet-v1's HybridMigratableAccount and KNOWN_V2_CLASSES",
+    keys(KNOWN_MIGRATABLE_CLASSES).length === 1 + keys(KNOWN_V2_CLASSES).length && keys(KNOWN_MIGRATABLE_CLASSES).includes(BigInt(MIGRATABLE_CLASS)) &&
+    keys(KNOWN_V2_CLASSES).every((h) => keys(KNOWN_MIGRATABLE_CLASSES).includes(h)), Object.keys(KNOWN_MIGRATABLE_CLASSES).join(", "));
+  check("testnet-v2's HybridMigratableAccountV2 is deprecated in the kit and in no allow list",
+    keys(DEPRECATED_MIGRATABLE_CLASSES).includes(v2) && !keys(KNOWN_MIGRATABLE_CLASSES).includes(v2) && !keys(KNOWN_V2_CLASSES).includes(v2),
+    `0x${v2.toString(16)}`);
+}
 check("selectedVerifier: PQ_VERIFIER picks the id", selectedVerifier({ PQ_VERIFIER: "shake-baseline" }).classHash === BASELINE);
 check("selectedVerifier: PQ_VERIFIER_CLASS must be pinned", selectedVerifier({ PQ_VERIFIER_CLASS: SMALL }).id === "shake-pf-small-v1");
 throws("selectedVerifier: an unpinned PQ_VERIFIER_CLASS is refused", () => selectedVerifier({ PQ_VERIFIER_CLASS: "0x1234" }), /not pinned/);

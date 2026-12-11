@@ -3,16 +3,20 @@
 //
 //   const info = await inspectAccount(provider, address);          // which wallet, can it move?
 //   const keys = prepareKeys(deriveAccountKeys(words, 0, "argentx"), roots);
-//   const calls = migrationCalls(info, keys, { migratableClass, verifierClass });
+//   const current = new Account({ provider, address, signer: keys.ecdsaPrivateKey });
+//   await executeMigration(current, info, keys, { migratableClass, verifierClass });
 //   // migratableClass and verifierClass: the pinned hashes in release/testnet-v1.json
 //   // (verifiers.mjs: MIGRATABLE_CLASS, verifierClass("shake-baseline") or verifierClass("shake-pf-small-v1"))
-//   await new Account({ provider, address, signer: keys.ecdsaPrivateKey }).execute(calls);
+//   // executeMigration checks the signing Account's chain; migrationCalls alone only checks info.chainId
 //   // from now on: new Account({ provider, address, signer: new HybridSigner(keys) })
 //   // later, to change verifier (same scheme only):
 //   await switchVerifier(hybridAccount, newVerifier, { guard, allowed });   // simulates, then sends
 //   // on HybridMigratableAccountV2, to change the PQ key or its scheme:
 //   await sendSimulated(hybridAccount, setPqKeyCalls(address, keys, newKeys, { verifierClass }));
-import { Signer, ec, hash, num, shortString } from "starknet";
+//
+// Network guard: what sends or signs refuses every chain but Sepolia (see assertTestnetChain);
+// inspectAccount only reads and works on any chain.
+import { Account, Signer, constants, ec, hash, num, shortString } from "starknet";
 import { deriveAccountKeys } from "./pq_keys.mjs";
 import { makeNtt, publicKeyFelts, signatureFelts, signTxHash } from "./falcon_adapter.mjs";
 import * as mldsa from "./mldsa_adapter.mjs";
@@ -20,6 +24,75 @@ import * as mldsa from "./mldsa_adapter.mjs";
 export { deriveAccountKeys };
 export const REGISTER_DOMAIN = "starknet-pq-register-v1";
 export const ROTATE_DOMAIN = "starknet-pq-rotate-v1";
+
+// ---------------------------------------------------------------- network guard
+
+const { SN_MAIN, SN_SEPOLIA } = constants.StarknetChainId;
+
+/**
+ * The chains this kit builds and signs for. Class hashes do not depend on the network: once the
+ * classes are declared on mainnet, the same calls would migrate a mainnet account. The code is
+ * unaudited, so executeMigration, verifierSwitchCalls, switchVerifier and HybridSigner refuse any
+ * other chain, and migrationCalls refuses an info whose chainId label is not Sepolia.
+ * inspectAccount only reads; it works on any chain and records it in info.chainId.
+ *
+ * There is no way to turn mainnet on. `allowMainnet` and `mainnetAck` are reserved option names
+ * and are refused.
+ */
+export const ALLOWED_CHAIN_IDS = Object.freeze([SN_SEPOLIA]);
+
+/** A chain id as a bigint, from a felt (hex, decimal, bigint) or a short string ("SN_SEPOLIA"); null if absent or unreadable. */
+function chainIdValue(chainId) {
+  if (chainId === undefined || chainId === null || chainId === "") return null;
+  try {
+    if (typeof chainId === "bigint" || typeof chainId === "number") return BigInt(chainId);
+    if (typeof chainId !== "string") return null;
+    if (/^0x[0-9a-f]+$/i.test(chainId) || /^[0-9]+$/.test(chainId)) return BigInt(chainId);
+    return BigInt(shortString.encodeShortString(chainId));
+  } catch {
+    return null;
+  }
+}
+
+function chainLabel(id) {
+  const hex = num.toHex(id);
+  let text = "";
+  try { text = shortString.decodeShortString(hex); } catch { /* not a short string */ }
+  return /^[\x21-\x7e]+$/.test(text) ? `${text} (${hex})` : hex;
+}
+
+/**
+ * Throws unless `chainId` is one of ALLOWED_CHAIN_IDS. `what` names the entry point in the message.
+ * `allowMainnet` and `mainnetAck` are reserved option names: passing either on mainnet is refused too.
+ */
+export function assertTestnetChain(chainId, { allowMainnet, mainnetAck } = {}, what = "pq_account_kit") {
+  // The reserved names are refused on every chain, Sepolia included, so that code written to pass
+  // them fails here and now instead of the day it meets mainnet.
+  if (allowMainnet !== undefined || mainnetAck !== undefined) {
+    throw new Error(`${what}: allowMainnet and mainnetAck are reserved option names and are refused on every chain: the kit is unaudited and testnet only.`);
+  }
+  const id = chainIdValue(chainId);
+  if (id === null) {
+    throw new Error(`${what}: no readable chain id, refused. This kit is unaudited and testnet only, and builds or signs nothing without knowing the chain is SN_SEPOLIA.`);
+  }
+  if (ALLOWED_CHAIN_IDS.some((a) => BigInt(a) === id)) return;
+  throw new Error(`${what}: refused on ${chainLabel(id)}. This kit is unaudited and testnet only: it builds and signs for SN_SEPOLIA (${SN_SEPOLIA}) only.`);
+}
+
+/**
+ * A WalletAccount (or anything with a walletProvider) sends through the wallet, which signs for
+ * the chain the wallet is on, not for account.provider's chain. The chain check cannot see that.
+ */
+function assertNotWalletAccount(account, what) {
+  if (account?.walletProvider !== undefined) {
+    throw new Error(`${what}: refused for a WalletAccount, which sends through the wallet on the wallet's own chain; use a starknet.js Account whose provider is on SN_SEPOLIA`);
+  }
+}
+
+async function providerChainId(provider, what) {
+  if (typeof provider?.getChainId !== "function") throw new Error(`${what}: the provider has no getChainId, so the network cannot be checked`);
+  return provider.getChainId();
+}
 
 /**
  * Verifier classes built from this repository (contracts/src/hybrid.cairo, hybrid_pf.cairo) and
@@ -34,6 +107,54 @@ export const KNOWN_VERIFIERS = {
   "0x7f10b6f2f70e72ef87e97844b5f6f13d384c92afcfed2a1233a03524d359d6f": "HybridPoseidonAccount (Poseidon hash-to-point, needs a matching signer; poseidon)",
   "0x333aa6a603a1edcf37867d774d65220528e684ed496f5d8a73ce24fcafb0fb1": "HybridShakeVerifierPfSmall (SHAKE-256, Provably Fast small patch; shake-pf-small-v1)",
 };
+
+/**
+ * Migratable classes the kit refuses even when a caller lists them. testnet-v2's
+ * HybridMigratableAccountV2 has no check on its own `upgrade` (M1); PR #19 deprecates it and
+ * replaces it with testnet-v2.1. verifiers_check.mjs checks that testnet-v2's V2 is listed here
+ * and in no allow list.
+ */
+export const DEPRECATED_MIGRATABLE_CLASSES = {
+  "0x7c7c9de03f30291427331176d5e64922c6f457c0ebf86ce09555f485091b154": "HybridMigratableAccountV2 of release testnet-v2: no check on upgrade (M1), replaced by testnet-v2.1",
+};
+
+/**
+ * HybridMigratableAccountV2 builds: a migration to V2 and the `upgradeTo` of setPqKeyCalls and
+ * pqOnlyCalls may install these. V2 is the newer, experimental lane (release/README.md: same
+ * limits as testnet-v1, experimental, unaudited, testnet only); the default migration stays on
+ * testnet-v1. Empty for now, so the kit refuses V2 until PR #19 merges: that PR adds testnet-v2.1's
+ * HybridMigratableAccountV2 here (0x2f7e84e3c49e9784ba101f8c4af2b5b3a89b25842b19de008ac2114c1e7a40b,
+ * not yet declared on Sepolia), together with its manifest. Pinned by hand because the kit reads
+ * no files (it runs in wallets); verifiers_check.mjs compares it with the manifest then.
+ */
+export const KNOWN_V2_CLASSES = {
+  // PR #19: testnet-v2.1 HybridMigratableAccountV2 goes here.
+};
+
+/**
+ * The migratable account classes a migration may install: HybridMigratableAccount as pinned in
+ * release/testnet-v1.json (verifiers_check.mjs keeps it equal to the manifest), and
+ * KNOWN_V2_CLASSES. The class replaces the wallet's code and runs the registration proof check, so
+ * migrationCalls refuses any other class unless the caller passes its own
+ * `allowedMigratableClasses`, and refuses DEPRECATED_MIGRATABLE_CLASSES in any list. Earlier builds
+ * that existing Sepolia accounts still run are listed in testnet-v1's `legacy_account_classes`,
+ * not here: new migrations use these.
+ */
+export const KNOWN_MIGRATABLE_CLASSES = {
+  "0x5faf94f20ce4b58b22805b4199b889adb302904301890d3d723bea7b62a9f72": "HybridMigratableAccount (release testnet-v1)",
+  ...KNOWN_V2_CLASSES,
+};
+
+function assertAllowedMigratable(migratableClass, allowedMigratableClasses, list = "allowedMigratableClasses", what = "migratable class") {
+  const allowed = Object.keys(allowedMigratableClasses ?? {}).map((h) => BigInt(h));
+  let h = null;
+  try { h = BigInt(migratableClass); } catch { /* refused below */ }
+  const deprecated = h === null ? undefined : Object.entries(DEPRECATED_MIGRATABLE_CLASSES).find(([d]) => BigInt(d) === h);
+  if (deprecated) throw new Error(`${what} ${String(migratableClass)} is deprecated and refused in any list: ${deprecated[1]}`);
+  if (h === null || !allowed.includes(h)) {
+    throw new Error(`${what} ${String(migratableClass)} is not in ${list}`);
+  }
+}
 
 function assertAllowedVerifier(verifierClass, allowedVerifiers, what = "verifier") {
   const allowed = Object.keys(allowedVerifiers).map((h) => BigInt(h));
@@ -79,15 +200,53 @@ export function hybridSignature(msgHash, keys) {
 /**
  * Signs transactions for a migrated account. `pqOnly: true` (an account on a PQ_ONLY_VERIFIERS
  * class, see accountMode) signs with Falcon alone; the account refuses a hybrid signature then.
+ *
+ * Transactions and typed data are signed only when their chain id (details.chainId,
+ * typedData.domain.chainId) is in ALLOWED_CHAIN_IDS; anything else, or no chain id, throws before
+ * signing. Typed data must also declare chainId in its domain type, otherwise the hash would not
+ * commit to the chain. signRaw (and hybridSignature, falconSignature) sign a bare hash and cannot
+ * see the chain: call them only for hashes you built for Sepolia. `allowMainnet` and `mainnetAck`
+ * are reserved option names, which are refused.
  */
 export class HybridSigner extends Signer {
-  constructor(keys, { pqOnly = false } = {}) { super(keys.ecdsaPrivateKey); this.keys = keys; this.pqOnly = pqOnly; }
+  constructor(keys, { pqOnly = false, allowMainnet, mainnetAck } = {}) {
+    super(keys.ecdsaPrivateKey); this.keys = keys; this.pqOnly = pqOnly; this.network = { allowMainnet, mainnetAck };
+  }
   async signRaw(msgHash) { return this.pqOnly ? falconSignature(msgHash, this.keys) : hybridSignature(msgHash, this.keys); }
+  async signTransaction(transactions, details) {
+    assertTestnetChain(details?.chainId, this.network, "HybridSigner.signTransaction");
+    return super.signTransaction(transactions, details);
+  }
+  async signDeployAccountTransaction(details) {
+    assertTestnetChain(details?.chainId, this.network, "HybridSigner.signDeployAccountTransaction");
+    return super.signDeployAccountTransaction(details);
+  }
+  async signDeclareTransaction(details) {
+    assertTestnetChain(details?.chainId, this.network, "HybridSigner.signDeclareTransaction");
+    return super.signDeclareTransaction(details);
+  }
+  async signMessage(typedData, accountAddress) {
+    const what = "HybridSigner.signMessage";
+    // The domain type starknet.js hashes with (same rule as its identifyRevision): revision 1
+    // uses StarknetDomain, revision 0 StarkNetDomain. Without a chainId field there, the value in
+    // domain.chainId is not part of the hash and the signature is valid on every chain.
+    const types = typedData?.types ?? {};
+    const revision = typedData?.domain?.revision;
+    const domainType = "StarknetDomain" in types && revision?.toString() === "1" ? "StarknetDomain"
+      : "StarkNetDomain" in types && (revision ?? "0") === "0" ? "StarkNetDomain" : null;
+    if (!domainType) throw new Error(`${what}: typed data without a recognised domain type (StarknetDomain or StarkNetDomain), refused`);
+    if (!Array.isArray(types[domainType]) || !types[domainType].some((f) => f?.name === "chainId")) {
+      throw new Error(`${what}: the ${domainType} type has no chainId field, so the signature would not be bound to a chain; refused`);
+    }
+    assertTestnetChain(typedData.domain.chainId, this.network, what);
+    return super.signMessage(typedData, accountAddress);
+  }
 }
 
 /**
  * Serialized MigrationData / migrate() arguments, with the proof. With `setupClass` the layout is
- * HybridMigratableAccountV2's, which takes one ("0x0" for a scheme without setup).
+ * HybridMigratableAccountV2's, which takes one ("0x0" for a scheme without setup). No network
+ * check: the proof commits to the keys and a domain string, not to the chain. Use executeMigration.
  */
 export function migrationArgs(keys, verifierClass, setupClass) {
   const proof = hybridSignature(registrationHash(keys.ecdsaPublicKey, keys.falconFelts), keys);
@@ -98,9 +257,19 @@ export function migrationArgs(keys, verifierClass, setupClass) {
 /**
  * The calls to sign with the account's CURRENT key. Throws if inspectAccount said no, or if the
  * migration would remove protections the user set up (info.drops) and the caller has not passed
- * acceptDroppedProtections: true after showing them to the user.
+ * acceptDroppedProtections: true after showing them to the user. Also throws if verifierClass is
+ * not in allowedVerifiers (KNOWN_VERIFIERS) or migratableClass is not in allowedMigratableClasses
+ * (KNOWN_MIGRATABLE_CLASSES).
+ *
+ * Network: this only checks the info.chainId label (recorded by inspectAccount) and refuses
+ * unless it says Sepolia. It does not see the chain of the Account that signs: the migration is
+ * signed with the plain ECDSA key, outside HybridSigner, so an info read on Sepolia (or edited)
+ * and an Account on mainnet would pass here. Send the migration with executeMigration, which
+ * checks the signing Account's chain.
  */
-export function migrationCalls(info, keys, { migratableClass, verifierClass, setupClass, acceptDroppedProtections = false, allowedVerifiers = KNOWN_VERIFIERS }) {
+export function migrationCalls(info, keys, { migratableClass, verifierClass, setupClass, acceptDroppedProtections = false, allowedVerifiers = KNOWN_VERIFIERS,
+  allowedMigratableClasses = KNOWN_MIGRATABLE_CLASSES, allowMainnet, mainnetAck }) {
+  assertTestnetChain(info?.chainId, { allowMainnet, mainnetAck }, "migrationCalls (info.chainId from inspectAccount)");
   if (!info.migratable) throw new Error(`not migratable: ${info.reason}`);
   if (info.drops?.length && !acceptDroppedProtections) {
     throw new Error(`migration removes: ${info.drops.join("; ")}. Show this to the user and pass acceptDroppedProtections: true to continue.`);
@@ -109,6 +278,8 @@ export function migrationCalls(info, keys, { migratableClass, verifierClass, set
   assertAllowedVerifier(verifierClass, allowedVerifiers);
   // Only when migrating to HybridMigratableAccountV2. The setup class runs in the account's storage too.
   if (setupClass !== undefined && BigInt(setupClass) !== 0n) assertAllowedVerifier(setupClass, allowedVerifiers, "setup");
+  // The class `upgrade` installs replaces the wallet's code; it must be a pinned build too.
+  assertAllowedMigratable(migratableClass, allowedMigratableClasses);
   const args = migrationArgs(keys, verifierClass, setupClass);
   if (info.kind === "argent") {
     // Argent's upgrade(class, data) checks SRC6 and library-calls perform_upgrade (0.4+) or,
@@ -122,10 +293,42 @@ export function migrationCalls(info, keys, { migratableClass, verifierClass, set
 }
 
 /**
+ * The recommended way to send the migration. `account` is a starknet.js Account (this kit's
+ * starknet.js, the Account class itself, not a subclass such as WalletAccount and not a look-alike
+ * object) that signs with the account's CURRENT ECDSA key. Only that class's execute puts
+ * account.provider's chain id into the transaction hash (it reads it from the provider; `details`
+ * cannot override it), so only for it does checking account.provider check the signed chain.
+ * Refuses, before building or sending anything, unless the Account is such an Account, its
+ * provider's chain is Sepolia, info.chainId names the same chain, and info.address is the
+ * Account's address. Then builds migrationCalls(info, keys, options) and executes them with
+ * `details` (resource bounds, tip).
+ */
+export async function executeMigration(account, info, keys, options, details = {}) {
+  const what = "executeMigration";
+  assertNotWalletAccount(account, what);
+  if (!account || Object.getPrototypeOf(account) !== Account.prototype || Object.hasOwn(account, "execute")) {
+    throw new Error(`${what}: needs a starknet.js Account (the class itself, from the starknet.js this kit imports, with its own execute), because only its execute signs for account.provider's chain`);
+  }
+  const { allowMainnet, mainnetAck } = options ?? {};
+  const signing = await providerChainId(account?.provider, `${what} (account.provider)`);
+  assertTestnetChain(signing, { allowMainnet, mainnetAck }, `${what} (signing account)`);
+  if (chainIdValue(info?.chainId) !== chainIdValue(signing)) {
+    throw new Error(`${what}: info.chainId ${info?.chainId} is not the signing account's chain ${signing}; run inspectAccount with the account's provider`);
+  }
+  if (!info?.address || BigInt(info.address) !== BigInt(account.address)) {
+    throw new Error(`${what}: info.address ${info?.address} is not the signing account ${account.address}`);
+  }
+  const calls = migrationCalls(info, keys, options);
+  return account.execute(calls, details);
+}
+
+/**
  * Calls that move a migrated account from `current` keys to `next` keys (both prepareKeys
  * output). Sign the transaction with the CURRENT keys (HybridSigner). Each proof is signed by the
  * key pair the account holds after that call, so keys the user cannot sign with revert the
- * rotation instead of locking the account.
+ * rotation instead of locking the account. No network check here: the proofs are signed as bare
+ * hashes (hybridSignature) and commit to the keys, not the chain, and the transaction's chain is
+ * checked only when HybridSigner signs it.
  */
 export function rotationCalls(address, current, next) {
   const calls = [];
@@ -156,9 +359,12 @@ export function rotationCalls(address, current, next) {
  * `setupClass`: for schemes that store work derived from the key; it and the verifier run in the
  * account's storage, so both must be in `allowedVerifiers`. `upgradeTo`: the V2 class hash, for
  * an account still on an earlier migratable class; the upgrade goes first in the same transaction.
+ * It must be in `allowedUpgradeClasses` (KNOWN_V2_CLASSES unless the caller passes its own).
  * (V2 has no rotate_falcon_public_key: this replaces the Falcon half of rotationCalls.)
  */
-export function setPqKeyCalls(address, current, next, { verifierClass, setupClass = "0x0", upgradeTo, allowedVerifiers = KNOWN_VERIFIERS }) {
+export function setPqKeyCalls(address, current, next, { verifierClass, setupClass = "0x0", upgradeTo, allowedVerifiers = KNOWN_VERIFIERS,
+  allowedUpgradeClasses = KNOWN_V2_CLASSES }) {
+  if (upgradeTo !== undefined) assertAllowedMigratable(upgradeTo, allowedUpgradeClasses, "allowedUpgradeClasses", "upgradeTo class");
   assertAllowedVerifier(verifierClass, allowedVerifiers);
   if (BigInt(setupClass) !== 0n) assertAllowedVerifier(setupClass, allowedVerifiers, "setup");
   const pair = { ...next, ecdsaPrivateKey: current.ecdsaPrivateKey };
@@ -172,6 +378,7 @@ export function setPqKeyCalls(address, current, next, { verifierClass, setupClas
  * The call that points a migrated account at another verifier class. The account checks this
  * transaction's own signature against the new class and reverts if it fails, so estimate and
  * simulate with validation on (skipValidate: false): without a signature the call always reverts.
+ * Builds the call only, with no network check; the chain is checked when HybridSigner signs it.
  */
 export function verifierSwitchCall(address, verifierClass, { allowedVerifiers = KNOWN_VERIFIERS } = {}) {
   assertAllowedVerifier(verifierClass, allowedVerifiers);
@@ -201,13 +408,16 @@ export async function accountMode(provider, address, { pqOnlyVerifiers = PQ_ONLY
  * Moves a HybridMigratableAccountV2 to PQ-only, keeping its keys: set_pq_key with the same PQ key,
  * a Falcon-only verifier, and a Falcon-only proof over rotation_hash. Sign with the hybrid
  * HybridSigner. Refuses unless acceptUnreviewedVerifier: true, because no PQ-only verifier has been
- * reviewed (PF-08). `upgradeTo`: the V2 class hash, for an account on the earlier class.
+ * reviewed (PF-08). `upgradeTo`: the V2 class hash, for an account on the earlier class; it must
+ * be in `allowedUpgradeClasses` (KNOWN_V2_CLASSES unless the caller passes its own).
  */
-export function pqOnlyCalls(address, keys, { verifierClass, upgradeTo, acceptUnreviewedVerifier = false, allowedVerifiers = PQ_ONLY_VERIFIERS }) {
+export function pqOnlyCalls(address, keys, { verifierClass, upgradeTo, acceptUnreviewedVerifier = false, allowedVerifiers = PQ_ONLY_VERIFIERS,
+  allowedUpgradeClasses = KNOWN_V2_CLASSES }) {
   if (!acceptUnreviewedVerifier) {
     throw new Error("PQ-only drops the ECDSA check that backs up an unreviewed Falcon verifier. Show this to the user and pass acceptUnreviewedVerifier: true to continue.");
   }
   assertAllowedVerifier(verifierClass, allowedVerifiers);
+  if (upgradeTo !== undefined) assertAllowedMigratable(upgradeTo, allowedUpgradeClasses, "allowedUpgradeClasses", "upgradeTo class");
   const proof = falconSignature(rotationHash(keys.ecdsaPublicKey, keys.falconFelts), keys);
   const call = { contractAddress: address, entrypoint: "set_pq_key",
     calldata: [num.toHex(keys.falconFelts.length), ...keys.falconFelts, num.toHex(verifierClass), "0x0", num.toHex(proof.length), ...proof] };
@@ -315,8 +525,13 @@ const atLeast = (v, min) => {
  * error, timeout) or replies in an unexpected shape, this throws and the caller retries, so a
  * failed read never stands for "one owner", "no guardian" or "no limit". The older-version
  * defaults apply only when the ABI does not list the reader.
+ * info.chainId is the provider's chain (hex). Reading works on any chain; migrationCalls refuses
+ * an info whose chainId is not Sepolia.
  */
 export async function inspectAccount(provider, address) {
+  const chain = chainIdValue(await providerChainId(provider, "inspectAccount"));
+  if (chain === null) throw new Error("inspectAccount: unexpected getChainId reply");
+  const chainId = num.toHex(chain);
   const classHash = num.toHex(await provider.getClassHashAt(address, "latest"));
   const c = await classifyClass(provider, classHash, address);
   const has = (entrypoint) => {
@@ -327,7 +542,7 @@ export async function inspectAccount(provider, address) {
     if (typeof x !== "bigint") throw new Error(`unexpected ${what} reply`);
     return x;
   };
-  const info = { address, classHash, kind: c.kind, version: c.version, migratable: false, needs: [], drops: [], reason: "" };
+  const info = { address, chainId, classHash, kind: c.kind, version: c.version, migratable: false, needs: [], drops: [], reason: "" };
   switch (c.kind) {
     case "pq-hybrid":
       info.reason = "already a hybrid account";
@@ -394,13 +609,16 @@ export async function inspectAccount(provider, address) {
  * through it, so an incompatible verifier reverts the whole transaction. Only works between
  * verifiers of the same scheme (e.g. two SHAKE-256 verifiers). See contracts/src/guard.cairo.
  *
- * Read-only checks first, and throws on any problem: the account is a registered migratable
+ * Read-only checks first, and throws on any problem: the provider's chain is Sepolia
+ * (assertTestnetChain; `allowMainnet`, `mainnetAck` are the reserved opt-in, refused in this
+ * release); the account is a registered migratable
  * hybrid account with `set_verifier_class_hash`; the candidate is in `allowed` (reviewed, pinned
  * hashes chosen by the wallet), declared, exposes `is_valid_signature(hash, signature)` and is
  * not already installed; the guard is deployed and exposes `assert_compatible`. Send them with
  * switchVerifier, which simulates them first with the hybrid signature.
  */
-export async function verifierSwitchCalls(provider, address, verifierClass, { guard, allowed }) {
+export async function verifierSwitchCalls(provider, address, verifierClass, { guard, allowed, allowMainnet, mainnetAck }) {
+  assertTestnetChain(await providerChainId(provider, "verifierSwitchCalls"), { allowMainnet, mainnetAck }, "verifierSwitchCalls");
   const candidate = num.toHex(verifierClass);
   if (!Array.isArray(allowed) || !allowed.map((h) => num.toHex(h)).includes(candidate)) {
     throw new Error(`verifier ${candidate} is not in the allowed list of reviewed class hashes`);
@@ -442,8 +660,15 @@ export async function verifierSwitchCalls(provider, address, verifierClass, { gu
  * `tip` (fri per L2 gas), if given, is used for both the simulation and the send. Without it,
  * starknet.js estimates the recommended tip for each call; never pass 0n on Sepolia, which evicts
  * zero-tip transactions.
+ *
+ * Refuses before simulating unless the Account's chain (account.provider.getChainId()) is Sepolia,
+ * and refuses a WalletAccount, whose wallet picks the chain. The check covers starknet.js Account,
+ * whose execute signs for account.provider's chain; the transaction itself is also checked by
+ * HybridSigner when the Account signs with it.
  */
-export async function sendSimulated(account, calls, { dryRun = false, tip, what = "transaction" } = {}) {
+export async function sendSimulated(account, calls, { dryRun = false, tip, what = "transaction", allowMainnet, mainnetAck } = {}) {
+  assertNotWalletAccount(account, what);
+  assertTestnetChain(await providerChainId(account?.provider, `${what} (account.provider)`), { allowMainnet, mainnetAck }, what);
   const withTip = tip === undefined ? {} : { tip };
   const { simulated_transactions: [sim] } = await account.simulateTransaction(
     [{ type: "INVOKE", payload: calls }], { skipValidate: false, ...withTip })
@@ -457,7 +682,7 @@ export async function sendSimulated(account, calls, { dryRun = false, tip, what 
 }
 
 /** Builds the guarded switch (verifierSwitchCalls) and sends it with sendSimulated. */
-export async function switchVerifier(account, verifierClass, { guard, allowed, dryRun = false, tip }) {
-  const calls = await verifierSwitchCalls(account.provider, account.address, verifierClass, { guard, allowed });
-  return sendSimulated(account, calls, { dryRun, tip, what: "guarded verifier switch" });
+export async function switchVerifier(account, verifierClass, { guard, allowed, dryRun = false, tip, allowMainnet, mainnetAck }) {
+  const calls = await verifierSwitchCalls(account.provider, account.address, verifierClass, { guard, allowed, allowMainnet, mainnetAck });
+  return sendSimulated(account, calls, { dryRun, tip, what: "guarded verifier switch", allowMainnet, mainnetAck });
 }
