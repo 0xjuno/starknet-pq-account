@@ -4,9 +4,12 @@ What changed on `main`, newest first, one line per change. Dates are UTC. Each f
 file it comes from. Contract test counts are `scarb cairo-test` in `contracts/`; the current count
 is pinned in [`scripts/cairo_tests.mjs`](scripts/cairo_tests.mjs) and checked in CI.
 
-## Unreleased
+## 2026-12-11
 
-<!-- PR #6 (fix/security-1208): one line here after it is merged -->
+- Wallet kit: fixes for two privately reported issues, an account index given as text and a
+  failed settings read taken as the permissive default; kit key and inspection tests run in CI
+  ([#6](https://github.com/0xjuno/starknet-pq-account/pull/6), review history in
+  [SECURITY.md](SECURITY.md#review-history)).
 
 ## 2026-11-27
 

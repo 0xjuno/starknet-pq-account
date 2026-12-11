@@ -407,12 +407,13 @@ What changed and when, with the source of each figure: [CHANGELOG.md](CHANGELOG.
 - 2026-11-16: release `testnet-v1` (small verifier, guarded switch, release manifest), wallet
   integration guide, contract integration costs, and the review scope in SECURITY.md.
 - 2026-11-27: CI checks for repository rules, exact test counts and secrets.
+- 2026-12-11: fixes for two privately reported wallet kit issues.
 
 **Started** (a first part is on `main`)
 
 - Independent review: scope, files and questions proposed in
-  [SECURITY.md](SECURITY.md#scope-proposed-for-an-independent-review); one external review so
-  far (Zealynx, forum). <!-- issue-link: Independent security review -->
+  [SECURITY.md](SECURITY.md#scope-proposed-for-an-independent-review); outside reports so far are
+  in its review history (Zealynx on the forum, two private reports). <!-- issue-link: Independent security review -->
 - Key backup: the [`key-backup-v0`](contracts/docs/key-backup-v0.md) profile is a draft, with the
   Argent X derivation checked against argent-x test vectors. <!-- issue-link: Key backup derivation as a pre-SNIP -->
 - Wallet integration: the kit and the [integration guide](contracts/docs/wallet-integration.md);
