@@ -50,7 +50,7 @@ the old verifier in place.
   `HybridShakeAccount` and `HybridShakeVerifierPfCompact`), not between Poseidon and SHAKE-256,
   which need a signature of the candidate's scheme in the calldata. That case needs
   `HybridMigratableAccountV2` and its `set_pq_key`, which takes one as a proof
-  ([scheme-switch.md](scheme-switch.md); built and tested, not declared on Sepolia).
+  ([scheme-switch.md](scheme-switch.md); declared on Sepolia in release `testnet-v2`).
 - **One signature.** The check catches gross incompatibility: the wrong hash-to-point, storage,
   ABI or return value. It doesn't catch a verifier that only rejects rare inputs. That's what the
   differential suite (PF-03, `bench/pf03`) is for.

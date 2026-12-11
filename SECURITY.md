@@ -2,7 +2,9 @@
 
 Experimental, not yet audited, Sepolia only. Do not hold real funds in accounts that run these
 classes. The known risks are in the README: [Threat model](README.md#threat-model) and
-[Security notes](README.md#security-notes).
+[Security notes](README.md#security-notes). The full threat model is in
+[`contracts/docs/threat-model.md`](contracts/docs/threat-model.md), and the invariants with the
+tests that check each one in [`contracts/docs/invariants.md`](contracts/docs/invariants.md).
 
 ## Reporting a vulnerability
 
@@ -33,6 +35,10 @@ you ask otherwise. There is no bounty: nothing here is deployed on mainnet.
 | Hybrid check: how the ECDSA and Falcon-512 results combine, and the verifier entry points (not the Falcon arithmetic) | `contracts/src/hybrid.cairo` | 454 lines |
 | Wallet kit: account classification, the refusal rules, the calls it builds, the verifier allow list | `signer/pq_account_kit.mjs` | |
 | Key derivation profiles | `signer/pq_keys.mjs` | |
+
+Assets, actors, trust boundaries and the code that answers each threat in this scope:
+[threat model](contracts/docs/threat-model.md). What the three contracts must keep true, and the
+test for each: [invariants](contracts/docs/invariants.md).
 
 **Out of scope here**, each needing its own review: the Falcon-512 verifier arithmetic
 (OpenZeppelin cairo-pq-verifiers, pinned at `bece5c07`) and the Provably Fast patches; the browser

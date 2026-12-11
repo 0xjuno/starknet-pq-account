@@ -118,22 +118,28 @@ reverts and the old account stays as it was.
 
 | Threat | Covered | How |
 | --- | --- | --- |
-| A quantum attacker derives the account's ECDSA key | Yes | Every transaction also needs the Falcon-512 signature. |
+| A quantum attacker derives the account's ECDSA key | After migration only | Every transaction also needs the Falcon-512 signature. Before migration, and in the bootstrap state between `upgrade` and `migrate`, the ECDSA key alone controls the account (threat model T20, T12). |
 | A flaw in the Falcon implementation or in lattice assumptions | Yes | Every transaction also needs the classical ECDSA signature. |
 | Lost device or key files | Yes | One 24-word mnemonic restores both keys. |
 | Someone else swaps the verifier, rotates keys or upgrades the class | Yes | All of these are self-calls that need a hybrid-signed transaction. |
-| The owner rotates to a key they cannot sign with, or to a verifier that cannot read the keys | Yes | The call checks a signature with the result and reverts if it fails. |
+| The owner rotates to a key they cannot sign with | Yes | The rotation needs a signature by the new key pair and reverts without it. |
+| The owner switches to a verifier that cannot read the keys | Partly | The switch checks the transaction's own signature under the new verifier and reverts if it fails; a verifier that fails only on rare inputs passes. |
 | Bridges (StarkGate, BTC wrappers), Ethereum settlement, data availability | No | Outside the account; see StarkWare's migration register. |
 | Bugs in this code | No | Unaudited. Testnet only. |
+
+The full threat model, with the code behind each row and the remaining risks:
+[`contracts/docs/threat-model.md`](contracts/docs/threat-model.md).
 
 ## Security notes
 
 Known risks, to be covered by a review before any mainnet use:
 
-- Protections a wallet set up are not carried over: Argent guardians (recovery and escape),
-  Braavos daily withdrawal limits and hardware signers, session keys and outside execution.
-  `inspectAccount` lists them in `drops`, and `migrationCalls` refuses to build the transaction
-  unless the caller passes `acceptDroppedProtections: true` after showing them to the user.
+- Protections a wallet set up are not carried over. `inspectAccount` lists an Argent guardian
+  (recovery and escape) and a Braavos daily withdrawal limit in `drops`, and `migrationCalls`
+  refuses to build the transaction unless the caller passes `acceptDroppedProtections: true` after
+  showing them to the user. It reports an account with a Braavos hardware or passkey signer, a
+  Braavos multisig, several Argent owners or a non-STARK Argent owner as not migratable. Session keys
+  and outside execution are not read, so they are lost without notice.
 - The Falcon-512 verifier (OpenZeppelin cairo-pq-verifiers) is unaudited. The hybrid check keeps
   ECDSA as a second gate.
 - The demo page derives and holds keys in page memory, so a compromised page leaks them.
@@ -359,7 +365,7 @@ commit `5145a818c9512b4a443507d3375e75dae3076af6`.
 ```sh
 cd contracts
 scarb build
-scarb cairo-test          # 184 tests
+scarb cairo-test          # 201 tests
 
 cd ../signer
 npm install
