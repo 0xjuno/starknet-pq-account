@@ -83,6 +83,9 @@ sending (`signer/pq_account_kit.mjs`). `migrationCalls` takes `setupClass` when 
   transaction's own hybrid signature, so an ECDSA-only transaction cannot call `set_pq_key`.
 - **Downgrades are possible.** An account can move to a weaker scheme by its own hybrid signature.
 - **`upgrade` is not checked**, as on the earlier class: the class it installs is trusted.
+  Do not upgrade an account with a Falcon-1024 or ML-DSA-44 key back to an earlier class: the
+  earlier class reads any key but a 29-felt one as unregistered and accepts an ECDSA-only migrate
+  again.
 - **Setup must fit one transaction.** A scheme whose setup exceeds the execution gas cap (ML-DSA-87
   at about 3.1B, external figure) cannot use `set_pq_key` as it is.
 - `rotate_falcon_public_key` no longer exists on V2. `rotationCalls` in the kit targets the

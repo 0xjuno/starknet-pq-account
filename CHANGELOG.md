@@ -6,6 +6,11 @@ current count is pinned in [`scripts/cairo_tests.mjs`](scripts/cairo_tests.mjs) 
 
 ## 2026-12-11
 
+- Ryan Williams's fork work merged with his commits (his PRs #36 to #45, here
+  [#17](https://github.com/0xjuno/starknet-pq-account/pull/17)): `HybridMigratableAccountV2` and
+  `set_pq_key`, a dormant PQ key, PQ-only mode, Falcon-1024 and ML-DSA-44 verifiers, Scarb 2.22.0
+  and release `testnet-v2`; contract tests go from 109 to 184. These are experimental and
+  unaudited. `testnet-v1` classes and the default verifier are unchanged.
 - Wallet kit: fixes for two privately reported low-severity issues; its key and inspection tests
   now run in CI ([#6](https://github.com/0xjuno/starknet-pq-account/pull/6), review history in
   [SECURITY.md](SECURITY.md#review-history)).

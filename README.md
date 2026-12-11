@@ -359,7 +359,7 @@ commit `5145a818c9512b4a443507d3375e75dae3076af6`.
 ```sh
 cd contracts
 scarb build
-scarb cairo-test          # 109 tests
+scarb cairo-test          # 184 tests
 
 cd ../signer
 npm install
@@ -390,6 +390,11 @@ node consumer_sepolia.mjs       # what a contract pays to check a migrated accou
   the release manifest and its checks, and the reproducible page build (`scripts/`). His commits
   are merged here as he wrote them. The small verifier uses the `fj_dee1326c` patch from the
   StarkWare and Starknet Foundation Falcon optimization challenge.
+  Later, in PRs #36 to #45 of his fork (merged here with his commits as he wrote them), he added
+  `HybridMigratableAccountV2` with `set_pq_key` for a change of PQ scheme, a dormant PQ key
+  account, a PQ-only mode, Falcon-1024 and ML-DSA-44 verifiers, the Scarb 2.22 toolchain and
+  release `testnet-v2`. These are experimental and unaudited; `testnet-v1` and its default
+  verifier (`shake-baseline`) are unchanged.
 - Carlos ([Zealynx](https://zealynx.io)) reviewed the migratable account at `1345ece` and
   found the two gaps fixed in `5a1269f`: key rotations without a possession proof, and verifier
   switches without a validity check ([forum thread](https://community.starknet.io/t/116448)).
@@ -420,6 +425,9 @@ What changed and when, with the source of each figure: [CHANGELOG.md](CHANGELOG.
 - 2026-11-27: CI checks for repository rules, exact test counts and secrets.
 - 2026-12-11: fixes for two privately reported wallet kit issues, and the same index check in
   `recovery/`.
+- 2026-12-11: Ryan Williams's fork work merged with his commits: `HybridMigratableAccountV2`, a
+  dormant PQ key, PQ-only mode, Falcon-1024, ML-DSA-44 and release `testnet-v2` (experimental,
+  unaudited); `testnet-v1` unchanged.
 
 **Started** (a first part is on `main`)
 
