@@ -25,13 +25,23 @@
 //!
 //! EXPERIMENTAL AND UNAUDITED. Testnet / demo use only.
 
-use starknet::{ClassHash, ContractAddress};
+use starknet::{ClassHash, ContractAddress, SyscallResultTrait};
 
 /// The upgrade guard mark. A class that returns this or more from `upgrade_guard_version`
-/// promises two things: its own `upgrade` makes the same checks as this one, and its
-/// `is_falcon_registered` reads any stored PQ key the scheme verifiers use as registered.
-/// `upgrade` installs only classes with the mark, so every later class keeps the check too.
+/// promises three things: its own `upgrade` makes the same checks as this one, its
+/// `is_falcon_registered` reads any stored PQ key the scheme verifiers use as registered, and
+/// the entry points that library-call a setup or verifier class revert if that class replaced
+/// the account's class. `upgrade` installs only classes with the mark. This covers the `upgrade`
+/// path and those entry points; which setup and verifier classes run is still the owner's choice,
+/// so use only reviewed hashes for them.
 pub const UPGRADE_GUARD_VERSION: u32 = 1;
+
+/// The class the calling contract runs now. Read before and after a library call into a setup or
+/// verifier class, which runs in this account's context and could call `replace_class_syscall`.
+pub fn own_class() -> ClassHash {
+    starknet::syscalls::get_class_hash_at_syscall(starknet::get_contract_address())
+        .unwrap_syscall()
+}
 
 /// Called by `upgrade` right after `replace_class_syscall`: whether the account's new class
 /// carries the upgrade guard mark. False when it has no `upgrade_guard_version` (earlier classes,
@@ -130,6 +140,7 @@ pub mod HybridMigratableAccountV2 {
     pub const NO_ECDSA_KEY: felt252 = 'Migratable: no ecdsa key';
     pub const UPGRADE_UNREGISTERS: felt252 = 'Migratable: upgrade unregisters';
     pub const UPGRADE_UNGUARDED: felt252 = 'Migratable: unguarded class';
+    pub const CLASS_CHANGED: felt252 = 'Migratable: class changed';
 
     #[storage]
     struct Storage {
@@ -295,9 +306,11 @@ pub mod HybridMigratableAccountV2 {
             let mirrored_key = self.ecdsa_public_key.read();
             let pq_key = pq_public_key.span();
             let message = rotation_hash(account_key, pq_key);
+            let class_before = super::own_class();
             self._write_pq_key(pq_public_key, verifier_class_hash, setup_class_hash);
             assert(self._verify(message, proof.span()), INVALID_PROOF);
             self._assert_state(account_key, mirrored_key, pq_key, verifier_class_hash);
+            assert(super::own_class() == class_before, CLASS_CHANGED);
             self.emit(PqKeySet { verifier_class_hash });
         }
 
@@ -310,10 +323,12 @@ pub mod HybridMigratableAccountV2 {
             self._assert_only_self();
             assert(self._registered(), NOT_REGISTERED);
             assert(ecdsa_public_key != 0, NO_ECDSA_KEY);
+            let class_before = super::own_class();
             self.Account_public_key.write(ecdsa_public_key);
             self.ecdsa_public_key.write(ecdsa_public_key);
             let message = rotation_hash(ecdsa_public_key, self._read_pq_key().span());
             assert(self._verify(message, proof.span()), INVALID_PROOF);
+            assert(super::own_class() == class_before, CLASS_CHANGED);
             self.emit(EcdsaKeyRotated { ecdsa_public_key });
         }
 
@@ -328,10 +343,12 @@ pub mod HybridMigratableAccountV2 {
             let account_key = self.Account_public_key.read();
             let mirrored_key = self.ecdsa_public_key.read();
             let pq_key = self._read_pq_key();
+            let class_before = super::own_class();
             self.Migratable_verifier_class_hash.write(verifier_class_hash);
             let tx_info = starknet::get_tx_info().unbox();
             assert(self._verify(tx_info.transaction_hash, tx_info.signature), INCOMPATIBLE_VERIFIER);
             self._assert_state(account_key, mirrored_key, pq_key.span(), verifier_class_hash);
+            assert(super::own_class() == class_before, CLASS_CHANGED);
             self.emit(VerifierChanged { verifier_class_hash });
         }
 
@@ -468,9 +485,11 @@ pub mod HybridMigratableAccountV2 {
         ) {
             assert(ecdsa_public_key != 0, NO_ECDSA_KEY);
             let message = registration_hash(ecdsa_public_key, pq_public_key.span());
+            let class_before = super::own_class();
             self.Account_public_key.write(ecdsa_public_key);
             self._register(pq_public_key, verifier_class_hash, setup_class_hash);
             assert(self._verify(message, proof.span()), INVALID_PROOF);
+            assert(super::own_class() == class_before, CLASS_CHANGED);
         }
 
         /// Library-calls the verifier class's `is_valid_signature`, which reads the mirrored

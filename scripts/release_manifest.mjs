@@ -108,6 +108,14 @@ const RELEASES = {
       "falcon-1024": { class: "HybridShakeVerifierFalcon1024", scheme: "falcon-1024" },
     },
     default_verifier: "ml-dsa-44",
+    // Superseded builds: kept on record as declared (accounts may run them), never rebuilt. --write
+    // copies their earlier entry, --check requires the entry and this class hash.
+    deprecated: {
+      HybridMigratableAccountV2: {
+        class_hash: "0x7c7c9de03f30291427331176d5e64922c6f457c0ebf86ce09555f485091b154",
+        reason: "superseded by testnet-v2.1 (upgrade guard); accounts on this build should upgrade",
+      },
+    },
   },
   // testnet-v2.1: V2 and the dormant account with the upgrade guard (upgrade installs only classes
   // that carry upgrade_guard_version). The verifiers and the setup are the testnet-v2 declarations,
@@ -186,7 +194,13 @@ function write() {
     ? execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" }).trim()
     : old.source.commit;
   const classes = {};
+  const deprecated = {};
+  for (const [name, d] of Object.entries(REL.deprecated ?? {})) {
+    if (!old.classes?.[name]) throw new Error(`${name} is deprecated but ${MANIFEST} has no earlier entry to keep`);
+    deprecated[name] = d.reason;
+  }
   for (const [name, meta] of Object.entries(CLASSES)) {
+    if (deprecated[name]) { classes[name] = old.classes[name]; continue; }
     classes[name] = {
       role: meta.role,
       ...built(name),
@@ -206,7 +220,7 @@ function write() {
     default_verifier: REL.default_verifier,
     ...(REL.guard && { guard_instance: old.guard_instance ?? REL.guard }),
     ...(REL.legacy && { legacy_account_classes: old.legacy_account_classes ?? {} }),
-    ...(old.deprecated && { deprecated: old.deprecated }),
+    ...(Object.keys(deprecated).length && { deprecated }),
   };
   writeFileSync(MANIFEST, JSON.stringify(manifest, null, 2) + "\n");
   console.log(`wrote ${MANIFEST} (${Object.keys(classes).length} classes, source ${commit.slice(0, 7)})`);
@@ -216,10 +230,15 @@ function check() {
   const m = JSON.parse(readFileSync(MANIFEST, "utf8"));
   const bad = [];
   const line = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) bad.push(what); };
-  // A class marked deprecated in the manifest stays on record (it is declared and accounts may run
-  // it) but is no longer built from this commit: it is listed, not compared.
+  // A deprecated class stays on record (it is declared and accounts may run it) but is no longer
+  // built from this commit: the manifest must keep its entry with the recorded class hash.
   for (const name of Object.keys(CLASSES)) {
-    if (m.deprecated?.[name]) { console.log(`--   ${name}: deprecated, not rebuilt (${m.deprecated[name]})`); continue; }
+    const dep = REL.deprecated?.[name];
+    if (dep) {
+      const kept = !!m.deprecated?.[name] && same(m.classes?.[name]?.class_hash, dep.class_hash);
+      line(kept, `${name} deprecated, record kept ${dep.class_hash}${kept ? "" : ` (manifest has ${m.classes?.[name]?.class_hash ?? "no entry"}, deprecated ${m.deprecated?.[name] ? "set" : "missing"})`}`);
+      continue;
+    }
     const want = m.classes?.[name];
     if (!want) { line(false, `${name}: missing from the manifest`); continue; }
     const got = built(name);

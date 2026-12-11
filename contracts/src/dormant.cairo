@@ -117,6 +117,7 @@ pub mod HybridDormantAccount {
     pub const NO_ECDSA_KEY: felt252 = 'Dormant: no ecdsa key';
     pub const UPGRADE_UNREGISTERS: felt252 = 'Dormant: upgrade unregisters';
     pub const UPGRADE_UNGUARDED: felt252 = 'Dormant: unguarded class';
+    pub const CLASS_CHANGED: felt252 = 'Dormant: class changed';
 
     #[storage]
     struct Storage {
@@ -293,12 +294,14 @@ pub mod HybridDormantAccount {
             let message = activation_hash(
                 starknet::get_tx_info().unbox().chain_id, get_contract_address(), account_key, pq_key,
             );
+            let class_before = crate::migratable_v2::own_class();
             self.Dormant_commitment.write(0);
             self._clear_pending();
             self.ecdsa_public_key.write(account_key);
             self._write_pq_key(pq_public_key, verifier_class_hash, setup_class_hash);
             assert(self._verify(message, proof.span()), INVALID_PROOF);
             self._assert_state(account_key, pq_key, verifier_class_hash);
+            assert(crate::migratable_v2::own_class() == class_before, CLASS_CHANGED);
             self.emit(Activated { verifier_class_hash });
         }
 

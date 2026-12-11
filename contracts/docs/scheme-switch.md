@@ -26,7 +26,9 @@ checked through that verifier, that the owner can sign with it. It is needed onc
 | Registered | key length is 29 | a key is stored |
 | PQ key | `rotate_falcon_public_key(key, proof)`, 29 felts, same verifier | `set_pq_key(key, verifier, setup, proof)`, any length, any verifier |
 | `migrate`, `MigrationData`, constructor | key, verifier | key, verifier, setup class |
-| `set_verifier_class_hash`, `rotate_ecdsa_public_key`, `upgrade`, getters, bootstrap | | unchanged |
+| `upgrade` | not checked | installs only a class with the upgrade guard mark that reads the key as registered |
+| `set_verifier_class_hash`, `rotate_ecdsa_public_key` | | as before, and revert if a library-called class replaced the account's class |
+| getters, bootstrap | | unchanged |
 
 Storage names and types are the same, so an account that upgrades keeps its keys and verifier.
 `falcon_public_key` is the PQ key's storage name whatever the scheme, because the declared
@@ -86,13 +88,21 @@ sending (`signer/pq_account_kit.mjs`). `migrationCalls` takes `setupClass` when 
   replaced, the account calls itself: the new class must return `UPGRADE_GUARD_VERSION` (1) or
   more from `upgrade_guard_version()` and `true` from `is_falcon_registered()`, or the upgrade
   reverts. The mark is a promise the new class makes, not a proof: use only reviewed class hashes
-  from a release manifest. Earlier classes have no mark, so an account cannot move back to them.
+  from a release manifest. Earlier classes have no mark, so `upgrade` does not move an account
+  back to them.
+- **The class does not change in the other entry points.** `migrate` (and the Argent upgrade
+  callbacks), `set_pq_key`, `set_verifier_class_hash` and `rotate_ecdsa_public_key` on V2, and
+  `activate` on the dormant account, library-call a setup or verifier class that runs in the
+  account's context. Each reads the account's class before and after and reverts if it changed.
+  This covers the `upgrade` path and these entry points only: the setup and verifier classes are
+  still the owner's choice, so use only reviewed hashes for them too.
 - **What a class with the mark promises** (the ABI the next class keeps):
   `upgrade_guard_version() -> u32` returns 1 or more; `is_falcon_registered() -> bool` is true for
-  any PQ key the scheme verifiers use, not only a 29-felt one; and its own `upgrade` makes the same
-  two checks.
+  any PQ key the scheme verifiers use, not only a 29-felt one; its own `upgrade` makes the same
+  two checks; and the entry points above keep the class check.
 - **Earlier build.** The `testnet-v2` build of V2 (`0x7c7c9de0…b154`) has no guard in `upgrade`.
-  Accounts that run it should upgrade to the `testnet-v2.1` class.
+  Accounts that run it should upgrade to the `testnet-v2.1` class, and until then should not
+  upgrade to an earlier class.
 - **Setup must fit one transaction.** A scheme whose setup exceeds the execution gas cap (ML-DSA-87
   at about 3.1B, external figure) cannot use `set_pq_key` as it is.
 - `rotate_falcon_public_key` no longer exists on V2. `rotationCalls` in the kit targets the
@@ -100,7 +110,7 @@ sending (`signer/pq_account_kit.mjs`). `migrationCalls` takes `setupClass` when 
 
 ## Tests
 
-`contracts/src/tests_scheme.cairo`, 26 cases, run as transactions (`__validate__`, then
+`contracts/src/tests_scheme.cairo`, 58 cases, run as transactions (`__validate__`, then
 `__execute__`). Each failing case asserts its revert reason and that the keys, the verifier
 pointer and signature checks are as before.
 

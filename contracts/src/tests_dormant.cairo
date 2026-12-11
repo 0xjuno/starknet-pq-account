@@ -14,7 +14,8 @@ use starknet::syscalls::{deploy_syscall, get_class_hash_at_syscall};
 use starknet::{ClassHash, ContractAddress, SyscallResult, SyscallResultTrait};
 use crate::dormant::HybridDormantAccount::{
     ALREADY_COMMITTED, INVALID_PROOF, NOTHING_PENDING, NOT_DORMANT, NOT_REGISTERED,
-    SELF_CALL_BLOCKED, STATE_CHANGED, TOO_EARLY, UPGRADE_UNGUARDED, WRONG_KEY, ZERO_COMMITMENT,
+    CLASS_CHANGED, SELF_CALL_BLOCKED, STATE_CHANGED, TOO_EARLY, UPGRADE_UNGUARDED,
+    UPGRADE_UNREGISTERS, WRONG_KEY, ZERO_COMMITMENT,
 };
 use crate::dormant::{
     DORMANT_DELAY, HybridDormantAccount, IDormantDispatcher, IDormantDispatcherTrait,
@@ -28,7 +29,8 @@ use crate::migratable_v2::{
 use crate::tests_migration::{deploy_legacy, hybrid_sig};
 use crate::tests_scheme::{
     KeyRewritingSetup, MockSchemeSetup, MockSchemeVerifier, assert_reverts_with, class,
-    earlier_class, mock_key, mock_sig, transact, unmarked_v2_like,
+    class_swapping_setup, earlier_class, marked_unregistered, mock_key, mock_sig, transact,
+    unmarked_v2_like,
 };
 use crate::tests_wallets_fixture::{
     ECDSA_PK, ECDSA_R, ECDSA_S, REGISTRATION_HASH, WRONG_ECDSA_R, WRONG_ECDSA_S, falcon_pk,
@@ -483,5 +485,27 @@ fn active_account_cannot_upgrade_to_an_unmarked_v2_build() {
     let call = self_call(account, selector!("upgrade"), array![unmarked_v2_like().into()]);
     assert_reverts_with(transact(account, array![call], mock_sig(MSG)), UPGRADE_UNGUARDED);
     assert_eq!(get_class_hash_at_syscall(account).unwrap_syscall(), dormant_class());
-    assert_eq!(d(account).upgrade_guard_version(), crate::migratable_v2::UPGRADE_GUARD_VERSION);
+    assert_eq!(d(account).upgrade_guard_version(), 1);
+}
+
+#[test]
+fn active_account_cannot_upgrade_to_a_marked_class_that_reads_the_key_as_unregistered() {
+    let account = dormant();
+    activate_mock(account);
+    let call = self_call(account, selector!("upgrade"), array![marked_unregistered().into()]);
+    assert_reverts_with(transact(account, array![call], mock_sig(MSG)), UPGRADE_UNREGISTERS);
+    assert_eq!(get_class_hash_at_syscall(account).unwrap_syscall(), dormant_class());
+    transact(account, array![], mock_sig(MSG)).unwrap_syscall();
+}
+
+#[test]
+fn activation_with_a_setup_that_replaces_the_class_reverts() {
+    let commitment = commitment_hash(mock_verifier(), class_swapping_setup(), mock_key().span());
+    let (account, _) = deploy_with(commitment).unwrap_syscall();
+    let result = activate_from_outsider(
+        account, mock_key(), mock_verifier(), class_swapping_setup(), proof_for(account, mock_key()),
+    );
+    assert_reverts_with(result, CLASS_CHANGED);
+    assert_eq!(get_class_hash_at_syscall(account).unwrap_syscall(), dormant_class());
+    assert_still_dormant(account, commitment);
 }
