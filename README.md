@@ -407,7 +407,8 @@ What changed and when, with the source of each figure: [CHANGELOG.md](CHANGELOG.
 - 2026-11-16: release `testnet-v1` (small verifier, guarded switch, release manifest), wallet
   integration guide, contract integration costs, and the review scope in SECURITY.md.
 - 2026-11-27: CI checks for repository rules, exact test counts and secrets.
-- 2026-12-11: fixes for two privately reported wallet kit issues.
+- 2026-12-11: fixes for two privately reported wallet kit issues, and the same index check in
+  `recovery/`.
 
 **Started** (a first part is on `main`)
 

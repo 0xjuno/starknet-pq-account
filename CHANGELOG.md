@@ -6,10 +6,11 @@ is pinned in [`scripts/cairo_tests.mjs`](scripts/cairo_tests.mjs) and checked in
 
 ## 2026-12-11
 
-- Wallet kit: fixes for two privately reported issues, an account index given as text and a
-  failed settings read taken as the permissive default; kit key and inspection tests run in CI
-  ([#6](https://github.com/0xjuno/starknet-pq-account/pull/6), review history in
+- Wallet kit: fixes for two privately reported issues, both low, in the off-chain kit; kit tests
+  run in CI ([#6](https://github.com/0xjuno/starknet-pq-account/pull/6), review history in
   [SECURITY.md](SECURITY.md#review-history)).
+- Recovery: the account index check follows the kit
+  ([#7](https://github.com/0xjuno/starknet-pq-account/pull/7)). Recovery tests 7 to 9.
 
 ## 2026-11-27
 
