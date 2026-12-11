@@ -1,9 +1,11 @@
-# Static analysis of the Cairo contracts, for the review preparation in
-# contracts/docs/audit-prep.md. Not a required check (scripts/merge.mjs REQUIRED_CHECKS).
+# Static analysis of the review scope, for the review preparation in contracts/docs/audit-prep.md.
+# Not a required check (scripts/merge.mjs REQUIRED_CHECKS), but a red job still stops merge.mjs.
 #   - scarb lint on the library code fails the job on any warning: the review scope has none today.
-#   - scarb lint on the tests, and the third-party Sierra analyzers, only report: their output is
-#     triaged by hand in audit-prep.md, and an analyzer that cannot read today's Sierra must not
-#     turn the PR red. Logs are kept as the run's artifact.
+#   - scarb lint on the tests and semgrep on the wallet kit only report: their output is triaged by
+#     hand in audit-prep.md, and logs are kept as the run's artifact.
+#   - The artifact digests of both release toolchains' builds, for the scope freeze (SECURITY.md).
+# Caracal 0.2.3 and sierra-analyzer ec19e6c cannot read Sierra from Scarb 2.18.0 or 2.22.0
+# (audit-prep.md, section 1), so they are not run here.
 name: static-analysis
 
 on:
@@ -11,6 +13,8 @@ on:
     paths:
       - "contracts/**"
       - "vendor/**"
+      - "signer/pq_account_kit.mjs"
+      - "signer/pq_keys.mjs"
       - ".github/workflows/static-analysis.yml"
   workflow_dispatch:
 
@@ -20,20 +24,12 @@ permissions:
 jobs:
   cairo-static-analysis:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         # 2.18.0 builds release testnet-v1's classes; 2.22.0 is the repository default.
         scarb: ["2.18.0", "2.22.0"]
-    env:
-      # FuzzingLabs/sierra-analyzer master, 2025-04-22 (no release tags)
-      SIERRA_ANALYZER_REV: ec19e6c79c9c79e2f5ce072455e6622bc06309d5
-      # No Cargo.lock upstream. Rust 1.86 is too old for a dependency's current release; Rust 1.90
-      # rejects an ABI that another dependency declares. 1.88.0 sits between.
-      RUST_FOR_SIERRA_ANALYZER: "1.88.0"
-      CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
-      SCOPE: HybridMigratableAccount VerifierSwitchGuard HybridShakeAccount HybridPoseidonAccount HybridShakeVerifierPfSmall
     steps:
       - uses: actions/checkout@v4
       - uses: software-mansion/setup-scarb@v1
@@ -52,39 +48,17 @@ jobs:
         run: scarb build
       - name: Artifact digests of the analyzed classes (audit-prep.md, section 3)
         run: |
-          for c in $SCOPE HybridShakeVerifierPfCompact HybridShakeVerifierPfRecord; do
+          for c in HybridMigratableAccount VerifierSwitchGuard HybridShakeAccount HybridPoseidonAccount HybridShakeVerifierPfSmall HybridShakeVerifierPfCompact HybridShakeVerifierPfRecord; do
             sha256sum "contracts/target/dev/pq_hybrid_${c}.contract_class.json" "contracts/target/dev/pq_hybrid_${c}.compiled_contract_class.json"
           done | tee digests.txt
-      - uses: actions/cache@v4
-        id: cache
-        with:
-          path: ~/.cargo/bin/sierra-decompiler
-          key: sierra-analyzer-${{ env.SIERRA_ANALYZER_REV }}-rust-${{ env.RUST_FOR_SIERRA_ANALYZER }}-ubuntu-24.04
-      - name: Install sierra-analyzer (pinned commit)
-        if: steps.cache.outputs.cache-hit != 'true'
-        continue-on-error: true
-        run: |
-          rustup toolchain install "$RUST_FOR_SIERRA_ANALYZER" --profile minimal
-          cargo +"$RUST_FOR_SIERRA_ANALYZER" install --git https://github.com/FuzzingLabs/sierra-analyzer --rev "$SIERRA_ANALYZER_REV" sierra-analyzer --bin sierra-decompiler
-      - name: sierra-analyzer detectors on the review scope (report only)
-        continue-on-error: true
-        run: |
-          mkdir -p sa
-          for c in $SCOPE; do
-            f="contracts/target/dev/pq_hybrid_${c}.contract_class.json"
-            set +e
-            timeout 600 sierra-decompiler -f "$f" -d --no-color > "sa/${c}.log" 2>&1
-            echo "$c exit $?" | tee -a sa/exit-codes.txt
-            set -e
-          done
       - name: Summary
         if: always()
         run: |
           {
             echo "### scarb ${{ matrix.scarb }}"
-            [ -f lint-lib.log ] && echo "- scarb lint, library: $(grep -c '^warn' lint-lib.log || true) warnings"
-            [ -f lint-tests.log ] && echo "- scarb lint, tests: $(grep -c '^warn' lint-tests.log || true) warnings"
-            [ -f sa/exit-codes.txt ] && sed 's/^/- sierra-analyzer /' sa/exit-codes.txt
+            if [ -f lint-lib.log ]; then echo "- scarb lint, library: $(grep -c '^warn' lint-lib.log || true) warnings"; fi
+            if [ -f lint-tests.log ]; then echo "- scarb lint, tests: $(grep -c '^warn' lint-tests.log || true) warnings"; fi
+            echo "- digests: $(wc -l < digests.txt 2>/dev/null || echo 0) files"
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -93,7 +67,6 @@ jobs:
           path: |
             lint-*.log
             digests.txt
-            sa/
           if-no-files-found: ignore
 
   # The wallet kit files in the review scope (SECURITY.md). Report only, like the analyzers above.
