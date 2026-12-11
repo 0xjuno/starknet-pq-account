@@ -29,6 +29,9 @@ jobs:
     env:
       # FuzzingLabs/sierra-analyzer master, 2025-04-22 (no release tags)
       SIERRA_ANALYZER_REV: ec19e6c79c9c79e2f5ce072455e6622bc06309d5
+      # It has no Cargo.lock; the stable Rust of its date, and dependencies that Rust can build
+      RUST_FOR_SIERRA_ANALYZER: "1.86.0"
+      CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
       SCOPE: HybridMigratableAccount VerifierSwitchGuard HybridShakeAccount HybridPoseidonAccount HybridShakeVerifierPfSmall
     steps:
       - uses: actions/checkout@v4
@@ -46,15 +49,22 @@ jobs:
       - name: Build
         working-directory: contracts
         run: scarb build
+      - name: Artifact digests of the analyzed classes (audit-prep.md, section 3)
+        run: |
+          for c in $SCOPE HybridShakeVerifierPfCompact HybridShakeVerifierPfRecord; do
+            sha256sum "contracts/target/dev/pq_hybrid_${c}.contract_class.json" "contracts/target/dev/pq_hybrid_${c}.compiled_contract_class.json"
+          done | tee digests.txt
       - uses: actions/cache@v4
         id: cache
         with:
           path: ~/.cargo/bin/sierra-decompiler
-          key: sierra-analyzer-${{ env.SIERRA_ANALYZER_REV }}-ubuntu-24.04
+          key: sierra-analyzer-${{ env.SIERRA_ANALYZER_REV }}-rust-${{ env.RUST_FOR_SIERRA_ANALYZER }}-ubuntu-24.04
       - name: Install sierra-analyzer (pinned commit)
         if: steps.cache.outputs.cache-hit != 'true'
         continue-on-error: true
-        run: cargo install --git https://github.com/FuzzingLabs/sierra-analyzer --rev "$SIERRA_ANALYZER_REV" sierra-analyzer --bin sierra-decompiler
+        run: |
+          rustup toolchain install "$RUST_FOR_SIERRA_ANALYZER" --profile minimal
+          cargo +"$RUST_FOR_SIERRA_ANALYZER" install --git https://github.com/FuzzingLabs/sierra-analyzer --rev "$SIERRA_ANALYZER_REV" sierra-analyzer --bin sierra-decompiler
       - name: sierra-analyzer detectors on the review scope (report only)
         continue-on-error: true
         run: |
@@ -81,6 +91,7 @@ jobs:
           name: static-analysis-scarb-${{ matrix.scarb }}
           path: |
             lint-*.log
+            digests.txt
             sa/
           if-no-files-found: ignore
 
@@ -94,7 +105,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install semgrep (pinned version)
-        run: python -m pip install --quiet semgrep==1.95.0
+        run: python -m pip install --quiet semgrep==1.186.0
       - name: semgrep p/javascript and p/nodejs on the kit (report only)
         continue-on-error: true
         run: |
