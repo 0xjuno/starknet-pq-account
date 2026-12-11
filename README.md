@@ -287,7 +287,7 @@ checks, read-only, that these words still give the keys stored on the account.
 ## Limits
 
 - Testnet only. An independent review is still outstanding; the proposed scope is in
-  [SECURITY.md](SECURITY.md#scope-proposed-for-an-independent-review).<!-- issue-link: Independent security review -->
+  [SECURITY.md](SECURITY.md#scope-proposed-for-an-independent-review). Tracked in [#9](https://github.com/0xjuno/starknet-pq-account/issues/9).
 - Unaudited. The Poseidon Falcon variant uses a Poseidon hash-to-point (cheap, non-standard); the
   SHAKE-256 variants follow the standard. A transfer costs about 3.4x the Poseidon one's gas with
   the OpenZeppelin baseline (the default), and about 1.9x with the small verifier.
@@ -423,14 +423,14 @@ What changed and when, with the source of each figure: [CHANGELOG.md](CHANGELOG.
   (2026-11-16): files and questions for an independent review; outside reports so far are in its
   review history (Zealynx on the forum, two private reports).
 - Key backup: the [`key-backup-v0`](contracts/docs/key-backup-v0.md) profile is a draft, with the
-  Argent X derivation checked against argent-x test vectors. <!-- issue-link: Key backup profile v0: open questions -->
+  Argent X derivation checked against argent-x test vectors. ([#14](https://github.com/0xjuno/starknet-pq-account/issues/14))
 - Wallet integration kit and [integration guide](contracts/docs/wallet-integration.md)
   (2026-11-16): eleven wallet classes migrated on Sepolia by script, not yet integrated in a
-  wallet. <!-- issue-link: Wallet integration guide: questions from wallet teams -->
+  wallet. ([#15](https://github.com/0xjuno/starknet-pq-account/issues/15))
 
 **Planned**
 
-1. An independent review of the scope in SECURITY.md, and fixes for what it finds. <!-- issue-link: Independent security review -->
+1. An independent review of the scope in SECURITY.md, and fixes for what it finds. ([#9](https://github.com/0xjuno/starknet-pq-account/issues/9))
 2. SRC-9 outside execution with the hybrid check, and the key-backup derivation written up as a
-   pre-SNIP. <!-- issue-link: SRC-9 outside execution with the hybrid check --> <!-- issue-link: Key backup derivation as a pre-SNIP -->
-3. Wallet integration with a wallet team's test build, a pilot, and a recovery write-up. <!-- issue-link: Wallet team test build --> <!-- issue-link: Pilot and recovery write-up -->
+   pre-SNIP. ([#10](https://github.com/0xjuno/starknet-pq-account/issues/10)) ([#11](https://github.com/0xjuno/starknet-pq-account/issues/11))
+3. Wallet integration with a wallet team's test build, a pilot, and a recovery write-up. ([#12](https://github.com/0xjuno/starknet-pq-account/issues/12)) ([#13](https://github.com/0xjuno/starknet-pq-account/issues/13))
