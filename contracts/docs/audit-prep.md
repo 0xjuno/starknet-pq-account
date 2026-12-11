@@ -186,6 +186,12 @@ Before the freeze, declare the five declarable 2.22.0 classes on Sepolia and rep
 migration and the guarded switch on them, so the build under review is also the build with
 evidence.
 
+Status (2026-12-12): done. Release [`testnet-v1.1`](../../release/testnet-v1.1.json) pins the
+2.22.0 build of the hashes above; the five declarable classes are declared on Sepolia, and
+in-place migrations of five wallet classes and the guarded switch both ways ran on them
+([`release/README.md`](../../release/README.md#release-testnet-v11-the-review-candidate-build)).
+The freeze itself is still to do.
+
 ## 4. Reproduce
 
 ```sh

@@ -96,16 +96,20 @@ async function providerChainId(provider, what) {
 
 /**
  * Verifier classes built from this repository (contracts/src/hybrid.cairo, hybrid_pf.cairo) and
- * declared on Sepolia: the same set release/testnet-v1.json pins under `verifiers`
- * (verifiers_check.mjs keeps the two equal). The verifier runs in the account's own storage and
- * decides which signatures pass, so a wallet should only ever install classes it has reviewed.
- * migrationCalls and verifierSwitchCall refuse anything not in `allowedVerifiers` (this list
- * unless the caller passes its own).
+ * declared on Sepolia: the sets release/testnet-v1.json and release/testnet-v1.1.json (the same
+ * source built with scarb 2.22.0) pin under `verifiers` (verifiers_check.mjs keeps them equal). The
+ * verifier runs in the account's own storage and decides which signatures pass, so a wallet should
+ * only ever install classes it has reviewed. migrationCalls and verifierSwitchCall refuse anything
+ * not in `allowedVerifiers` (this list unless the caller passes its own). Callers pick the class;
+ * the scripts default to testnet-v1's shake-baseline (verifiers.mjs).
  */
 export const KNOWN_VERIFIERS = {
   "0x2255fc213bf39d1df2129c9e068b363f2b11a27b70b4b2c48df8ea4275f1c92": "HybridShakeAccount (SHAKE-256 hash-to-point; shake-baseline)",
   "0x7f10b6f2f70e72ef87e97844b5f6f13d384c92afcfed2a1233a03524d359d6f": "HybridPoseidonAccount (Poseidon hash-to-point, needs a matching signer; poseidon)",
   "0x333aa6a603a1edcf37867d774d65220528e684ed496f5d8a73ce24fcafb0fb1": "HybridShakeVerifierPfSmall (SHAKE-256, Provably Fast small patch; shake-pf-small-v1)",
+  "0x57ee28a53d97b8a6d209cbbce454767546abad45332f32e394028b59c987a4c": "HybridShakeAccount, release testnet-v1.1 (shake-baseline)",
+  "0x3297fd14cdff829c74f581d9ce4d5f578fe273435d26589ef9a1483a7d5baa0": "HybridPoseidonAccount, release testnet-v1.1 (poseidon)",
+  "0x4321d51ad923202d31007b907a1bd39dcba06bb7e0cf090aadb33c1fbdd451b": "HybridShakeVerifierPfSmall, release testnet-v1.1 (shake-pf-small-v1)",
 };
 
 /**
@@ -132,8 +136,8 @@ export const KNOWN_V2_CLASSES = {
 
 /**
  * The migratable account classes a migration may install: HybridMigratableAccount as pinned in
- * release/testnet-v1.json (verifiers_check.mjs keeps it equal to the manifest), and
- * KNOWN_V2_CLASSES. The class replaces the wallet's code and runs the registration proof check, so
+ * release/testnet-v1.json and in release/testnet-v1.1.json (verifiers_check.mjs keeps them equal to
+ * the manifests), and KNOWN_V2_CLASSES. The class replaces the wallet's code and runs the registration proof check, so
  * migrationCalls refuses any other class unless the caller passes its own
  * `allowedMigratableClasses`, and refuses DEPRECATED_MIGRATABLE_CLASSES in any list. Earlier builds
  * that existing Sepolia accounts still run are listed in testnet-v1's `legacy_account_classes`,
@@ -141,6 +145,7 @@ export const KNOWN_V2_CLASSES = {
  */
 export const KNOWN_MIGRATABLE_CLASSES = {
   "0x5faf94f20ce4b58b22805b4199b889adb302904301890d3d723bea7b62a9f72": "HybridMigratableAccount (release testnet-v1)",
+  "0x5045c724cbb4f395231cbdfe41bfd5ca2799a97ac5cd8331356613581fb40d8": "HybridMigratableAccount (release testnet-v1.1)",
   ...KNOWN_V2_CLASSES,
 };
 

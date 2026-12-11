@@ -22,4 +22,8 @@ export const WALLETS_FIXTURE = resolve(REPO, "contracts/src/tests_wallets_fixtur
 export const ROTATION_FIXTURE = resolve(REPO, "contracts/src/tests_rotation_fixture.cairo");
 export const SURVEY_DIR = resolve(REPO, "signer/survey");
 export const RECOVERY_DIR = resolve(REPO, "recovery");
-export const RELEASE_MANIFEST = resolve(REPO, "release/testnet-v1.json");
+// The release whose classes the setup and migration scripts use (verifiers.mjs): testnet-v1 unless
+// PQ_RELEASE=testnet-v1.1 (the same classes built with scarb 2.22.0). Only these two share the layout.
+const RELEASE_NAME = process.env.PQ_RELEASE || "testnet-v1";
+if (!["testnet-v1", "testnet-v1.1"].includes(RELEASE_NAME)) throw new Error(`PQ_RELEASE=${RELEASE_NAME}: only testnet-v1 or testnet-v1.1`);
+export const RELEASE_MANIFEST = resolve(REPO, `release/${RELEASE_NAME}.json`);

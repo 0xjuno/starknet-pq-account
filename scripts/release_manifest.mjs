@@ -6,7 +6,7 @@
 //   node scripts/release_manifest.mjs --chain      # read-only, Sepolia: classes declared, guard deployed
 //   node scripts/release_manifest.mjs --write [--commit]   # rebuild it from contracts/target/dev
 //
-// --release NAME picks the release (testnet-v1, the default, testnet-v2 or testnet-v2.1); build each with the
+// --release NAME picks the release (testnet-v1, the default, testnet-v1.1, testnet-v2 or testnet-v2.1); build each with the
 // toolchain its RELEASES entry records. --manifest PATH checks another copy. --write keeps the
 // recorded declare transactions, guard instance and source commit; --commit records the current
 // git HEAD instead.
@@ -148,6 +148,35 @@ const RELEASES = {
       "falcon-1024": { class: "HybridShakeVerifierFalcon1024", scheme: "falcon-1024" },
     },
     default_verifier: "ml-dsa-44",
+  },
+  // testnet-v1.1: the testnet-v1 classes built from the same source with scarb 2.22.0 (Sierra 1.10.0),
+  // the build contracts/docs/audit-prep.md names as the review candidate. testnet-v1 stays as
+  // declared (scarb 2.18.0). Compact and record still exceed a block's L2 gas when declared.
+  // Declared 2026-12-12 by signer/declare_release.mjs (release/testnet-v1.1-evidence.json).
+  "testnet-v1.1": {
+    classes: V1_CLASSES,
+    declareTx: {
+      HybridShakeVerifierPfSmall: "0x4f5b222601332f7b6cbd5e087d9839ce403f16bfa3815d7a65ec472c7e747b8",
+      HybridShakeAccount: "0x1c5dbfd6eb054d959e4a94161d3dc8e8c09e0843e8da0f3e29f5cd378edd502",
+      HybridPoseidonAccount: "0x22505f48f8fd14fe290b9bce8ee424d95870d36c2a7c0df32a5551d699011f9",
+      HybridMigratableAccount: "0x6bf0ff8b7c5a77acba905e6901c756f7964633623bbddccce502e7eaf349006",
+      VerifierSwitchGuard: "0x700036aec790e285579ff628b0aedd6106af0041abb2073f869b2bacae3b3b3",
+    },
+    // Deployed by signer/pf06_sepolia.mjs guard (PQ_RELEASE=testnet-v1.1), 2026-12-12.
+    guard: "0x62d63d5c80ebebf8945130b026ec7cc185cca18e5655231ba92fa53c9519bce",
+    toolchain: {
+      scarb: "2.22.0", cairo: "2.22.0", sierra: "1.10.0", snforge: "0.64.1",
+      universal_sierra_compiler: "2.11.0-rc.1", starknet_js: "10.8.0", noble_post_quantum: "0.6.1",
+    },
+    patches: { "": "vendor/provably-fast/falcon-512" },
+    note: "Experimental, unaudited, testnet only. The testnet-v1 classes built with scarb 2.22.0 (Sierra 1.10.0): the candidate build for an independent review. Class hashes are Sepolia declarations; compact and record cannot be declared there.",
+    source: { cairo_pq_verifiers: "bece5c07eeea5784e570c01108ec000d2d04ae40" },
+    verifiers: {
+      "shake-pf-small-v1": "HybridShakeVerifierPfSmall",
+      "shake-baseline": "HybridShakeAccount",
+      poseidon: "HybridPoseidonAccount",
+    },
+    default_verifier: "shake-baseline",
   },
 };
 // The classes testnet-v2.1 shares with testnet-v2 keep their declare transactions.

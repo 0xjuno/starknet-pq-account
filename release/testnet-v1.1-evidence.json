@@ -1,0 +1,259 @@
+{
+  "description": "testnet-v1.1 on Sepolia: declarations (signer/declare_release.mjs), guard instance, in-place migrations of five wallet classes (PQ_RELEASE=testnet-v1.1 PQ_MATRIX_RUN=v11 signer/wallet_migrate_demo.mjs); the guarded switch is in testnet-v1.1-switch.json. Transaction hashes and receipts only",
+  "release": "testnet-v1.1",
+  "declares": {
+    "HybridShakeVerifierPfSmall": {
+      "tx": "0x4f5b222601332f7b6cbd5e087d9839ce403f16bfa3815d7a65ec472c7e747b8",
+      "class_hash": "0x4321d51ad923202d31007b907a1bd39dcba06bb7e0cf090aadb33c1fbdd451b",
+      "compiled_class_hash": "0x50bdf860206b297a2dbebe7d36dd9293b8ff7bda7ef7ad244ff7a039923f855",
+      "status": "SUCCEEDED",
+      "block": 19493018,
+      "timestamp": 1797006779,
+      "l2_gas": 5438051520,
+      "l1_data_gas": 192,
+      "fee_fri": "119927248773808247040",
+      "l2_gas_price_fri": "21953349133",
+      "tip": "100000000"
+    },
+    "HybridShakeAccount": {
+      "tx": "0x1c5dbfd6eb054d959e4a94161d3dc8e8c09e0843e8da0f3e29f5cd378edd502",
+      "class_hash": "0x57ee28a53d97b8a6d209cbbce454767546abad45332f32e394028b59c987a4c",
+      "compiled_class_hash": "0x6caaeaad2526e0b8e774eeff3270d9b4221383176e86e76b217ee20b633928c",
+      "status": "SUCCEEDED",
+      "block": 19493052,
+      "timestamp": 1797006837,
+      "l2_gas": 4376679360,
+      "l1_data_gas": 192,
+      "fee_fri": "96520437969281909760",
+      "l2_gas_price_fri": "21953349133",
+      "tip": "100000000"
+    },
+    "HybridMigratableAccount": {
+      "tx": "0x6bf0ff8b7c5a77acba905e6901c756f7964633623bbddccce502e7eaf349006",
+      "class_hash": "0x5045c724cbb4f395231cbdfe41bfd5ca2799a97ac5cd8331356613581fb40d8",
+      "compiled_class_hash": "0x313a42d1636942af1196b56092f04e5580f10e5e9ed0b17f7f0eba95fa10fb0",
+      "status": "SUCCEEDED",
+      "block": 19493072,
+      "timestamp": 1797006871,
+      "l2_gas": 539730880,
+      "l1_data_gas": 192,
+      "fee_fri": "11902873534508241920",
+      "l2_gas_price_fri": "21953349133",
+      "tip": "100000000"
+    },
+    "VerifierSwitchGuard": {
+      "tx": "0x700036aec790e285579ff628b0aedd6106af0041abb2073f869b2bacae3b3b3",
+      "class_hash": "0x5c9ec30a24e573e08cad04ad71204f8fd638767b8a6c80a3ba085f3bf3c38d5",
+      "compiled_class_hash": "0x3c40ce679c150257cb99e3043b07ffccd5f3cac28a2e067d97a85e13c4e7b7a",
+      "status": "SUCCEEDED",
+      "block": 19493154,
+      "timestamp": 1797007010,
+      "l2_gas": 84885440,
+      "l1_data_gas": 192,
+      "fee_fri": "1948405140642153472",
+      "l2_gas_price_fri": "21953349133",
+      "tip": "1000000000"
+    },
+    "HybridPoseidonAccount": {
+      "tx": "0x22505f48f8fd14fe290b9bce8ee424d95870d36c2a7c0df32a5551d699011f9",
+      "class_hash": "0x3297fd14cdff829c74f581d9ce4d5f578fe273435d26589ef9a1483a7d5baa0",
+      "compiled_class_hash": "0x70dbaaacdd2283e39400da944773026b2fa7606a5548e4c4e6becd0e17592dd",
+      "status": "SUCCEEDED",
+      "block": 19493187,
+      "timestamp": 1797007067,
+      "l2_gas": 4111794880,
+      "l1_data_gas": 192,
+      "fee_fri": "94379463443935668992",
+      "l2_gas_price_fri": "21953349133",
+      "tip": "1000000000"
+    }
+  },
+  "declare_fees_strk": 324.67842886217625,
+  "guard": {
+    "address": "0x62d63d5c80ebebf8945130b026ec7cc185cca18e5655231ba92fa53c9519bce",
+    "deploy": {
+      "tx": "0x3aea4a3b327f6af7f70d968cfe1f9407078322cfee7d2aeffc623d32aeeff72",
+      "status": "SUCCEEDED",
+      "block": 19493285,
+      "timestamp": 1797007234,
+      "l2_gas": 1252160,
+      "l1_data_gas": 224,
+      "fee_fri": "27614321666512224",
+      "l2_gas_price_fri": "21953349133"
+    }
+  },
+  "migrations": {
+    "migratableClass": "0x5045c724cbb4f395231cbdfe41bfd5ca2799a97ac5cd8331356613581fb40d8",
+    "argent-0.4.0": {
+      "address": "0x7e36a67426105101f260333dea3cc2b621ababd05e3327df30613ae490210ec",
+      "classBefore": "0x36078334509b514626504edc9fb252328d1a240e4e948bef8d0c08dff45927f",
+      "kindBefore": "argent 0.4.0",
+      "verifierClass": "0x57ee28a53d97b8a6d209cbbce454767546abad45332f32e394028b59c987a4c",
+      "migration": {
+        "tx": "0x4b1a294b3d9d3c31ba0b174a23d1586b41f510d92025a2482dc01f918e3330f",
+        "status": "SUCCEEDED",
+        "block": 19493367,
+        "timestamp": 1797007373,
+        "l2_gas": 137959440,
+        "l1_data_gas": 3328,
+        "fee_fri": "3042467696872745936",
+        "l2_gas_price_fri": "21953349133"
+      },
+      "hybridTransfer": {
+        "tx": "0x4eb2fd1a64c2d9a36bac133f9ed0a0fb9e2b3fe08c3a81c2b6630c13ed0381a",
+        "status": "SUCCEEDED",
+        "block": 19493372,
+        "timestamp": 1797007382,
+        "l2_gas": 49609081,
+        "l1_data_gas": 192,
+        "fee_fri": "1094046383481021797",
+        "l2_gas_price_fri": "21953349133"
+      },
+      "ecdsaOnlyTransfer": "rejected in __validate__",
+      "after": {
+        "kind": "pq-hybrid",
+        "ecdsaKeyMatchesWords": true,
+        "falconKeyMatchesWords": true,
+        "balanceDropEqualsFee": true
+      }
+    },
+    "argent-0.5.0": {
+      "address": "0xee3baeb1e9c96c0fdccc6b237586ad6aae42d6b0b2ef429d52311c11c20d31",
+      "classBefore": "0x73414441639dcd11d1846f287650a00c60c416b9d3ba45d31c651672125b2c2",
+      "kindBefore": "argent 0.5.0",
+      "verifierClass": "0x57ee28a53d97b8a6d209cbbce454767546abad45332f32e394028b59c987a4c",
+      "migration": {
+        "tx": "0x528f01dfdddfcd53702503a9320c5fbe7cb274805100df415945ad45478d2d3",
+        "status": "SUCCEEDED",
+        "block": 19493472,
+        "timestamp": 1797007552,
+        "l2_gas": 70362222,
+        "l1_data_gas": 3328,
+        "fee_fri": "1557273048818184100",
+        "l2_gas_price_fri": "22032232382"
+      },
+      "hybridTransfer": {
+        "tx": "0x9063d5720e2c67aebc6c2f871305012e6cf7307ac86410108900cefc0c7ef",
+        "status": "SUCCEEDED",
+        "block": 19493477,
+        "timestamp": 1797007560,
+        "l2_gas": 53946733,
+        "l1_data_gas": 192,
+        "fee_fri": "1193961631047268134",
+        "l2_gas_price_fri": "22032232382"
+      },
+      "ecdsaOnlyTransfer": "rejected in __validate__",
+      "after": {
+        "kind": "pq-hybrid",
+        "ecdsaKeyMatchesWords": true,
+        "falconKeyMatchesWords": true,
+        "balanceDropEqualsFee": true
+      }
+    },
+    "braavos-1.2.0": {
+      "address": "0x6121309d18b117d1332fdf9102299b3c54a144fa102da49f93c431abcc69708",
+      "classBefore": "0x3957f9f5a1cbfe918cedc2015c85200ca51a5f7506ecb6de98a5207b759bf8a",
+      "kindBefore": "braavos 001.002.000",
+      "verifierClass": "0x57ee28a53d97b8a6d209cbbce454767546abad45332f32e394028b59c987a4c",
+      "migration": {
+        "tx": "0x79adc34d159dd673d84b3727ad2bca66ac0abcc83d77a352ff309e03f7f00cc",
+        "status": "SUCCEEDED",
+        "block": 19493585,
+        "timestamp": 1797007743,
+        "l2_gas": 74465184,
+        "l1_data_gas": 3328,
+        "fee_fri": "1648080757736949952",
+        "l2_gas_price_fri": "22032232382"
+      },
+      "hybridTransfer": {
+        "tx": "0x1be253e1863998f4fd76abfc308ccb21871f8037b2441bb17f7d575f4ed0cc5",
+        "status": "SUCCEEDED",
+        "block": 19493591,
+        "timestamp": 1797007754,
+        "l2_gas": 49603431,
+        "l1_data_gas": 192,
+        "fee_fri": "1097834661905769522",
+        "l2_gas_price_fri": "22032232382"
+      },
+      "ecdsaOnlyTransfer": "rejected in __validate__",
+      "after": {
+        "kind": "pq-hybrid",
+        "ecdsaKeyMatchesWords": true,
+        "falconKeyMatchesWords": true,
+        "balanceDropEqualsFee": true
+      }
+    },
+    "openzeppelin-a": {
+      "address": "0x32937f117bc2f1b9cb8651349d6fa28391b8fbf53a19ccb124f7c84bf9bf801",
+      "classBefore": "0x5b4b537eaa2399e3aa99c4e2e0208ebd6c71bc1467938cd52c798c601e43564",
+      "kindBefore": "openzeppelin",
+      "verifierClass": "0x57ee28a53d97b8a6d209cbbce454767546abad45332f32e394028b59c987a4c",
+      "migration": {
+        "tx": "0x454f24dec7a047f0e789d0c04710160a1d121a6627c0117ab6173b83c6b0b4c",
+        "status": "SUCCEEDED",
+        "block": 19493610,
+        "timestamp": 1797007786,
+        "l2_gas": 137552320,
+        "l1_data_gas": 3232,
+        "fee_fri": "3044339912089218720",
+        "l2_gas_price_fri": "22032232382"
+      },
+      "hybridTransfer": {
+        "tx": "0x3e47b06a428f864a1018220cfb4cbaa380b12437ac3bb2a57bae10a61b696ab",
+        "status": "SUCCEEDED",
+        "block": 19493614,
+        "timestamp": 1797007792,
+        "l2_gas": 53952453,
+        "l1_data_gas": 192,
+        "fee_fri": "1194088227444199926",
+        "l2_gas_price_fri": "22032232382"
+      },
+      "ecdsaOnlyTransfer": "rejected in __validate__",
+      "after": {
+        "kind": "pq-hybrid",
+        "ecdsaKeyMatchesWords": true,
+        "falconKeyMatchesWords": true,
+        "balanceDropEqualsFee": true
+      }
+    },
+    "xverse": {
+      "address": "0x765bc3e5f94c3646e50e5f28a37ba763f071ba6a81f8a4e3322e21070e7a7f6",
+      "classBefore": "0x663fc01a0dbe1bacc4cd2a4c856eb9784b255a20988aa33d4d52b6fc20bd024",
+      "kindBefore": "argent 0.4.0",
+      "verifierClass": "0x57ee28a53d97b8a6d209cbbce454767546abad45332f32e394028b59c987a4c",
+      "migration": {
+        "tx": "0x4b026e23d8cb4ffd9f87dad10754183cee41a3df0e8e6810a9fce655b051ddd",
+        "status": "SUCCEEDED",
+        "block": 19493632,
+        "timestamp": 1797007823,
+        "l2_gas": 153479440,
+        "l1_data_gas": 3328,
+        "fee_fri": "3396842633259912928",
+        "l2_gas_price_fri": "22032232382"
+      },
+      "hybridTransfer": {
+        "tx": "0x608cf0925419867a1872c9aa7e76d3073ca9bca6c8481581f691918ee01b37f",
+        "status": "SUCCEEDED",
+        "block": 19493636,
+        "timestamp": 1797007830,
+        "l2_gas": 49607681,
+        "l1_data_gas": 192,
+        "fee_fri": "1097928723900319614",
+        "l2_gas_price_fri": "22032232382"
+      },
+      "ecdsaOnlyTransfer": "rejected in __validate__",
+      "after": {
+        "kind": "pq-hybrid",
+        "ecdsaKeyMatchesWords": true,
+        "falconKeyMatchesWords": true,
+        "balanceDropEqualsFee": true
+      }
+    }
+  },
+  "label_check": "In both runs (testnet-v1 matrix of 2026-11-16 and this one), each account ran its listed wallet class at the block before its migration (starknet_getClassHashAt), 2026-12-12",
+  "repeat_transfers_argent_0_5_0": [
+    { "tx": "0x6822c2ac25f8f4cf9d27af2fd33575e24682890c74c6072d94193e87ccdaa11", "status": "SUCCEEDED", "l2_gas": 53947303 },
+    { "tx": "0x33ae24e4c8c9a70459af56c4c31adf192c0028a0527aa35b5fcc0108c9c7b2b", "status": "SUCCEEDED", "l2_gas": 53947343 },
+    { "tx": "0x5780a3c54f970abd7d01db97adf15c534ad610f6af627a08f5dbaabc3588961", "status": "SUCCEEDED", "l2_gas": 53952793 }
+  ]
+}

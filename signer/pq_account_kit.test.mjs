@@ -312,7 +312,10 @@ test("migratable class: only the pinned HybridMigratableAccount is installed", a
   assert.deepEqual(calls.map((c) => [c.entrypoint, c.calldata[0]]), [["upgrade", MIGRATABLE], ["migrate", keysForTest().ecdsaPublicKey]]);
   // testnet-v2's V2 is deprecated (no check on upgrade): refused by default and in a caller's own list.
   const OLD_V2 = "0x7c7c9de03f30291427331176d5e64922c6f457c0ebf86ce09555f485091b154";
-  assert.deepEqual(Object.keys(KNOWN_MIGRATABLE_CLASSES), [MIGRATABLE, ...Object.keys(KNOWN_V2_CLASSES)]);
+  // testnet-v1.1: the same source built with scarb 2.22.0; installed only when the caller names it.
+  const V11 = "0x5045c724cbb4f395231cbdfe41bfd5ca2799a97ac5cd8331356613581fb40d8";
+  assert.deepEqual(Object.keys(KNOWN_MIGRATABLE_CLASSES), [MIGRATABLE, V11, ...Object.keys(KNOWN_V2_CLASSES)]);
+  assert.equal(migrationCalls(info, keysForTest(), { ...PINNED, migratableClass: V11 })[0].calldata[0], V11);
   assert.throws(() => migrationCalls(info, keysForTest(), { ...PINNED, migratableClass: OLD_V2, setupClass: "0x0" }), /is deprecated and refused in any list/);
   assert.throws(() => migrationCalls(info, keysForTest(), { ...PINNED, migratableClass: OLD_V2, setupClass: "0x0", allowedMigratableClasses: { [OLD_V2]: "listed anyway" } }), /is deprecated and refused in any list/);
   for (const other of ["0x1", "0x4b067679dbb29516dd79fba49ba1f1b2bc3973b33c74881ff56098d19e27a78", "not a hash", undefined]) {

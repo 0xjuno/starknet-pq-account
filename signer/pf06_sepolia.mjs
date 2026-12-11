@@ -18,10 +18,12 @@ import { HybridSigner, deriveAccountKeys, prepareKeys, switchVerifier } from "./
 import { KEYS, ROOTS, RPC, TARGET } from "./config.mjs";
 import { ALLOWED_VERIFIERS, RELEASE, verifierClass } from "./verifiers.mjs";
 
+// PQ_PF06_RUN=<matrix run tag> repeats it on another wallet_migrate_demo.mjs run (own state file),
+// e.g. PQ_RELEASE=testnet-v1.1 PQ_PF06_RUN=v11 with receipts to release/testnet-v1.1-switch.json.
 const provider = new RpcProvider({ nodeUrl: RPC });
-const STATE_FILE = `${KEYS}/pf06-sepolia-state.json`;
-const OUT = resolve(TARGET, "../../../bench/pf06/sepolia.json");
-const RUN = "pf06-baseline";
+const RUN = process.env.PQ_PF06_RUN || "pf06-baseline";
+const STATE_FILE = `${KEYS}/pf06-sepolia-state${process.env.PQ_PF06_RUN ? `-${RUN}` : ""}.json`;
+const OUT = resolve(TARGET, "../../..", process.env.PQ_PF06_OUT || "bench/pf06/sepolia.json");
 const PROFILES = { "argent-0.5.0": "argentx", "braavos-1.2.0": "braavos", "argent-0.3.1": "argentx" };
 const STRK = "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d";
 // Pinned class hashes (release/testnet-v1.json).
@@ -138,6 +140,14 @@ async function switchSteps(name, dry) {
     console.log(`${key}: ${s[key].tx ?? ""} ${s[key].status ?? s[key].result}`);
   };
   const guarded = async (to) => {
+    // A switch is bounded near 200M L2 gas (about 6.5 STRK on 2026-12-12); a freshly migrated
+    // matrix account may hold less. Top it up to 10 STRK from the deployer first.
+    const bal = await strkBalance(w.address);
+    if (!dry && bal < 10n * 10n ** 18n) {
+      const f = await deployerAccount().execute(transferCall(w.address, 10n * 10n ** 18n - bal), { tip: await tip() });
+      await waitFor(f.transaction_hash);
+      (s.topUps ??= []).push(f.transaction_hash); save();
+    }
     const t = await tip();
     const r = await switchVerifier(hybrid, to, { guard: state.guard, allowed: ALLOWED, tip: t, dryRun: dry });
     if (dry) return r;
@@ -177,6 +187,9 @@ async function switchSteps(name, dry) {
     } catch (e) {
       const m = e?.message || String(e);
       if (/would revert.*signature rejected/s.test(m)) return { result: "refused after simulation: Guard: signature rejected" };
+      // Since the 2026-11-16 class (testnet-v1 and later), set_verifier_class_hash checks the
+      // transaction's signature through the new verifier itself, before the guard runs.
+      if (/would revert.*Migratable: verifier rejects/s.test(m)) return { result: "refused after simulation: Migratable: verifier rejects" };
       throw new Error(`Poseidon switch failed for another reason: ${m.slice(-300)}`);
     }
     throw new Error("the switch to the Poseidon verifier simulated without reverting");
@@ -203,7 +216,7 @@ async function receipts() {
   const runState = JSON.parse(readFileSync(`${KEYS}/wallet-matrix-state-${RUN}.json`, "utf8"));
   const run = runState[s.wallet];
   const out = {
-    description: "PF-06 Sepolia receipts: guarded verifier switch baseline -> small -> baseline; see bench/pf06/README.md",
+    description: `PF-06 Sepolia receipts: guarded verifier switch baseline -> small -> baseline (release ${RELEASE.release}); see bench/pf06/README.md`,
     generated_utc: new Date().toISOString(),
     classes: { baseline: BASELINE, small: SMALL, guard: GUARD_CLASS, migratable: runState.migratableClass ?? null },
     guard: { address: state.guard, deploy: state.guardDeploy ? await receipt(state.guardDeploy.tx) : null },

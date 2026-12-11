@@ -1,8 +1,10 @@
-// The verifier versions this release pins (release/testnet-v1.json). Setup and migration scripts
+// The verifier versions this release pins (release/testnet-v1.json, or release/testnet-v1.1.json with
+// PQ_RELEASE=testnet-v1.1: config.mjs). Setup and migration scripts
 // choose their verifier here, never from a state file: PQ_VERIFIER=<id>, default the manifest's
 // default_verifier (shake-baseline; shake-pf-small-v1 is the optimized one). Unknown ids and
 // unpinned class hashes are refused.
 import { readFileSync } from "node:fs";
+import { basename } from "node:path";
 import { RELEASE_MANIFEST } from "./config.mjs";
 
 export const RELEASE = JSON.parse(readFileSync(RELEASE_MANIFEST, "utf8"));
@@ -18,7 +20,7 @@ export function verifierClass(id = process.env.PQ_VERIFIER || RELEASE.default_ve
 export function pinnedVerifier(hash) {
   const h = asFelt(hash);
   const id = Object.keys(RELEASE.verifiers).find((v) => h !== null && asFelt(verifierClass(v)) === h);
-  if (!id) throw new Error(`verifier class ${hash} is not pinned in release/testnet-v1.json`);
+  if (!id) throw new Error(`verifier class ${hash} is not pinned in release/${basename(RELEASE_MANIFEST)}`);
   return id;
 }
 

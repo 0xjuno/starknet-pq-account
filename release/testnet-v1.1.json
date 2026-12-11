@@ -1,0 +1,96 @@
+{
+  "release": "testnet-v1.1",
+  "network": "SN_SEPOLIA",
+  "experimental": true,
+  "note": "Experimental, unaudited, testnet only. The testnet-v1 classes built with scarb 2.22.0 (Sierra 1.10.0): the candidate build for an independent review. Class hashes are Sepolia declarations; compact and record cannot be declared there.",
+  "source": {
+    "commit": "38f081100e37781734b4f75ac497c599fb298415",
+    "cairo_pq_verifiers": "bece5c07eeea5784e570c01108ec000d2d04ae40",
+    "provably_fast_patches": {
+      "compact-fj_3a0b1c78817845a68e1e907928a541e4.patch": "88729bbde794515569b040c4017fdf8b8fe807b72c2d62a3669f4def4bc6324e",
+      "record-fj_c3459a8b07a54bd5828d3fdde899c4e0.patch": "23f3c793b3f9c8b89e787b0492009a36ce4e981cb1ce54eed6defff331b7d2f9",
+      "small-fj_dee1326c0eef48e6989ed0338e9e9785.patch": "6d4a11957b1a7e1f2a996dab2b4af8acdb2d36e74e5e1b2e2ebaca2c6b0cadd5"
+    }
+  },
+  "toolchain": {
+    "scarb": "2.22.0",
+    "cairo": "2.22.0",
+    "sierra": "1.10.0",
+    "snforge": "0.64.1",
+    "universal_sierra_compiler": "2.11.0-rc.1",
+    "starknet_js": "10.8.0",
+    "noble_post_quantum": "0.6.1"
+  },
+  "classes": {
+    "HybridShakeVerifierPfSmall": {
+      "role": "verifier",
+      "class_hash": "0x4321d51ad923202d31007b907a1bd39dcba06bb7e0cf090aadb33c1fbdd451b",
+      "compiled_class_hash": "0x50bdf860206b297a2dbebe7d36dd9293b8ff7bda7ef7ad244ff7a039923f855",
+      "sierra_sha256": "c0b6be7e9c3570f6564a4f6fbb1bedc9530de50481c14be0356050abb1af3e17",
+      "casm_sha256": "6eb2a6057ab3cf92593dc0465dce97f227dff503a8745208e8cbf44f7d40eca2",
+      "declarable": true,
+      "declare_tx": "0x4f5b222601332f7b6cbd5e087d9839ce403f16bfa3815d7a65ec472c7e747b8"
+    },
+    "HybridShakeAccount": {
+      "role": "verifier",
+      "class_hash": "0x57ee28a53d97b8a6d209cbbce454767546abad45332f32e394028b59c987a4c",
+      "compiled_class_hash": "0x6caaeaad2526e0b8e774eeff3270d9b4221383176e86e76b217ee20b633928c",
+      "sierra_sha256": "d72065ba455f36fbb96a1097b9ced1dea5625de8606b5ed8d1f2bba846ffe759",
+      "casm_sha256": "ad97bae1bbee240a242e26ebb8a3a69f694c0b0880b135aaaf92bd962a6a50ae",
+      "declarable": true,
+      "declare_tx": "0x1c5dbfd6eb054d959e4a94161d3dc8e8c09e0843e8da0f3e29f5cd378edd502"
+    },
+    "HybridPoseidonAccount": {
+      "role": "verifier",
+      "class_hash": "0x3297fd14cdff829c74f581d9ce4d5f578fe273435d26589ef9a1483a7d5baa0",
+      "compiled_class_hash": "0x70dbaaacdd2283e39400da944773026b2fa7606a5548e4c4e6becd0e17592dd",
+      "sierra_sha256": "e7277f9da732bc361e348381461a831b255acf8883e0201e0a60907887ab44c9",
+      "casm_sha256": "ab22f8a4dbfa27ca417ea17c7b6ec4cb8696f5e3e275031113d8c6b784f340d5",
+      "declarable": true,
+      "declare_tx": "0x22505f48f8fd14fe290b9bce8ee424d95870d36c2a7c0df32a5551d699011f9"
+    },
+    "HybridMigratableAccount": {
+      "role": "account",
+      "class_hash": "0x5045c724cbb4f395231cbdfe41bfd5ca2799a97ac5cd8331356613581fb40d8",
+      "compiled_class_hash": "0x313a42d1636942af1196b56092f04e5580f10e5e9ed0b17f7f0eba95fa10fb0",
+      "sierra_sha256": "32c388bec6ac055d33ded2f40da047e0e1d18db8efa4fe66d9a4028dc72da29e",
+      "casm_sha256": "0a65585120cdf4a961af53bcfb4efc3681e539e1b50594634fd2eadcf2dcd171",
+      "declarable": true,
+      "declare_tx": "0x6bf0ff8b7c5a77acba905e6901c756f7964633623bbddccce502e7eaf349006"
+    },
+    "VerifierSwitchGuard": {
+      "role": "guard",
+      "class_hash": "0x5c9ec30a24e573e08cad04ad71204f8fd638767b8a6c80a3ba085f3bf3c38d5",
+      "compiled_class_hash": "0x3c40ce679c150257cb99e3043b07ffccd5f3cac28a2e067d97a85e13c4e7b7a",
+      "sierra_sha256": "c335bcf14911dba2248d91a924c930d635006b616a16e89e71bc20ab87416608",
+      "casm_sha256": "a7c10ab114051d810194f910c842fef66bb2a95adfd0e165652f84dd1a923240",
+      "declarable": true,
+      "declare_tx": "0x700036aec790e285579ff628b0aedd6106af0041abb2073f869b2bacae3b3b3"
+    },
+    "HybridShakeVerifierPfCompact": {
+      "role": "verifier",
+      "class_hash": "0x2ce0d858e077329001b68b43def284b3f4bd331348c941be9307ca9509e0531",
+      "compiled_class_hash": "0x24dcc336b08e0c7c786e04ab6aaf1e74884aad52d4536226161ae807f4d22eb",
+      "sierra_sha256": "1f8b26d5c82867b1b8b1c7b18256c91dc0818fdff3979c81c71e9a6fdd9b2539",
+      "casm_sha256": "2c913518ec1d55679973a771cb84d1bd6b6463bda4f76106793a6b9e89880c10",
+      "declarable": false,
+      "declare_tx": null
+    },
+    "HybridShakeVerifierPfRecord": {
+      "role": "verifier",
+      "class_hash": "0x122bf400e0a22467275bf5f33eeb7b6f5f8c3eb62be80e94bf2e8f22e1da2eb",
+      "compiled_class_hash": "0x7440eef7882b795fae0fadfca1e2056c5a4ec604c6786d46f92069c3b7e85ca",
+      "sierra_sha256": "e2073b04fd10f0c3af7c7248d406a0faae139251148fd763a77e9ee22314f0a2",
+      "casm_sha256": "1c1dfddc7a9b699768eabe7754daaaa432ac432d2399c6564e9021c96bf3592b",
+      "declarable": false,
+      "declare_tx": null
+    }
+  },
+  "verifiers": {
+    "shake-pf-small-v1": "HybridShakeVerifierPfSmall",
+    "shake-baseline": "HybridShakeAccount",
+    "poseidon": "HybridPoseidonAccount"
+  },
+  "default_verifier": "shake-baseline",
+  "guard_instance": "0x62d63d5c80ebebf8945130b026ec7cc185cca18e5655231ba92fa53c9519bce"
+}

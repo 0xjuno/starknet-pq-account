@@ -26,12 +26,18 @@ function throws(name, fn, pattern) {
 check("default verifier is the baseline", verifierClass() === BASELINE && RELEASE.default_verifier === "shake-baseline", verifierClass());
 check("shake-baseline is HybridShakeAccount", verifierClass("shake-baseline") === BASELINE);
 check("shake-pf-small-v1 is HybridShakeVerifierPfSmall", verifierClass("shake-pf-small-v1") === SMALL);
+// testnet-v1.1: the testnet-v1 classes built with scarb 2.22.0 (release/testnet-v1.1.json).
+const V11 = JSON.parse(readFileSync(join(HERE, "../release/testnet-v1.1.json"), "utf8"));
+const V11_CLASS = (name) => V11.classes[name].class_hash;
 {
-  // One allow list: the kit's KNOWN_VERIFIERS and the manifest's verifiers are the same classes.
+  // One allow list: the kit's KNOWN_VERIFIERS are the verifiers testnet-v1 and testnet-v1.1 pin.
   const kit = Object.keys(KNOWN_VERIFIERS).map((h) => BigInt(h)).sort((a, b) => (a < b ? -1 : 1));
-  const pinned = Object.keys(RELEASE.verifiers).map((id) => BigInt(verifierClass(id))).sort((a, b) => (a < b ? -1 : 1));
-  check("the kit's KNOWN_VERIFIERS equal the manifest's verifiers", kit.length === pinned.length && kit.every((h, i) => h === pinned[i]),
-    `kit ${kit.length}, manifest ${pinned.length}`);
+  const pinned = [...Object.keys(RELEASE.verifiers).map((id) => BigInt(verifierClass(id))),
+    ...Object.values(V11.verifiers).map((name) => BigInt(V11_CLASS(name)))].sort((a, b) => (a < b ? -1 : 1));
+  check("the kit's KNOWN_VERIFIERS equal the verifiers of testnet-v1 and testnet-v1.1", kit.length === pinned.length && kit.every((h, i) => h === pinned[i]),
+    `kit ${kit.length}, manifests ${pinned.length}`);
+  check("testnet-v1.1 pins the same verifier ids and default as testnet-v1",
+    JSON.stringify(Object.keys(V11.verifiers)) === JSON.stringify(Object.keys(RELEASE.verifiers)) && V11.default_verifier === RELEASE.default_verifier);
 }
 throws("an unknown id is refused", () => verifierClass("nope"), /^unknown verifier "nope"; known: shake-pf-small-v1, shake-baseline, poseidon$/);
 throws("an unpinned hash is refused", () => pinnedVerifier("0x1234"), /^verifier class 0x1234 is not pinned in release\/testnet-v1\.json$/);
@@ -48,8 +54,9 @@ check("MIGRATABLE_CLASS is pinned", MIGRATABLE_CLASS === MIGRATABLE);
   const keys = (o) => Object.keys(o).map((h) => BigInt(h));
   check("the kit's KNOWN_V2_CLASSES is testnet-v2.1's HybridMigratableAccountV2",
     keys(KNOWN_V2_CLASSES).length === 1 && keys(KNOWN_V2_CLASSES)[0] === v21, Object.keys(KNOWN_V2_CLASSES).join(", "));
-  check("the kit's KNOWN_MIGRATABLE_CLASSES are testnet-v1's HybridMigratableAccount and KNOWN_V2_CLASSES",
-    keys(KNOWN_MIGRATABLE_CLASSES).length === 1 + keys(KNOWN_V2_CLASSES).length && keys(KNOWN_MIGRATABLE_CLASSES).includes(BigInt(MIGRATABLE_CLASS)) &&
+  check("the kit's KNOWN_MIGRATABLE_CLASSES are the HybridMigratableAccount of testnet-v1 and testnet-v1.1, and KNOWN_V2_CLASSES",
+    keys(KNOWN_MIGRATABLE_CLASSES).length === 2 + keys(KNOWN_V2_CLASSES).length && keys(KNOWN_MIGRATABLE_CLASSES).includes(BigInt(MIGRATABLE_CLASS)) &&
+    keys(KNOWN_MIGRATABLE_CLASSES).includes(BigInt(V11_CLASS("HybridMigratableAccount"))) &&
     keys(KNOWN_V2_CLASSES).every((h) => keys(KNOWN_MIGRATABLE_CLASSES).includes(h)), Object.keys(KNOWN_MIGRATABLE_CLASSES).join(", "));
   check("testnet-v2's HybridMigratableAccountV2 is deprecated in the kit and in no allow list",
     keys(DEPRECATED_MIGRATABLE_CLASSES).includes(v2) && !keys(KNOWN_MIGRATABLE_CLASSES).includes(v2) && !keys(KNOWN_V2_CLASSES).includes(v2),
@@ -84,6 +91,21 @@ for (const script of ["wallet_migrate_demo.mjs", "browser_setup.mjs", "public_de
   check(`${script} --print-config, PQ_VERIFIER=shake-pf-small-v1`, s.status === 0 && (s.stdout + s.stderr).includes(`verifier: shake-pf-small-v1 ${SMALL}`), (s.stdout + s.stderr).trim().split("\n").join(" | "));
   const u = run({ PQ_VERIFIER: "nope" });
   check(`${script} refuses an unknown PQ_VERIFIER`, u.status !== 0 && /unknown verifier "nope"/.test(u.stderr), (u.stdout + u.stderr).trim().split("\n").pop());
+}
+
+// PQ_RELEASE=testnet-v1.1 switches the scripts to that release's classes; anything else is refused.
+{
+  const keys = mkdtempSync(join(tmpdir(), "pq-v11-keys-"));
+  const run = (env) => spawnSync(process.execPath, [join(HERE, "wallet_migrate_demo.mjs"), "--print-config"], {
+    encoding: "utf8", env: { ...process.env, PQ_VERIFIER: "", PQ_VERIFIER_CLASS: "", PQ_KEYS_DIR: keys, PQ_RPC: "http://127.0.0.1:9", ...env },
+  });
+  const r = run({ PQ_RELEASE: "testnet-v1.1" });
+  const out = r.stdout + r.stderr;
+  check("wallet_migrate_demo.mjs --print-config, PQ_RELEASE=testnet-v1.1",
+    r.status === 0 && out.includes(`verifier: shake-baseline ${V11_CLASS("HybridShakeAccount")}`) && out.includes(`migratable class: ${V11_CLASS("HybridMigratableAccount")}`),
+    out.trim().split("\n").join(" | "));
+  const bad = run({ PQ_RELEASE: "testnet-v2.1" });
+  check("PQ_RELEASE other than testnet-v1 or testnet-v1.1 is refused", bad.status !== 0 && /only testnet-v1 or testnet-v1\.1/.test(bad.stderr), (bad.stdout + bad.stderr).trim().split("\n").find((l) => /PQ_RELEASE/.test(l)));
 }
 
 // Resuming a run started with another migratable class or verifier is refused, not silently mixed.
