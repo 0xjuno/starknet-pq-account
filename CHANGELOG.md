@@ -4,6 +4,16 @@ What changed on `main`, newest first, in short entries. Dates are UTC. Coverage 
 survey file they come from. Contract test counts are `scarb cairo-test` in `contracts/`; the
 current count is pinned in [`scripts/cairo_tests.mjs`](scripts/cairo_tests.mjs) and checked in CI.
 
+## 2026-12-12
+
+- Review preparation: [`audit-prep.md`](contracts/docs/audit-prep.md) (static analysis of the
+  review scope with each result classified: the tools that could run reported no issue in scope,
+  and two Cairo analyzers could not read today's Sierra; measured coverage of the
+  wallet kit and a map from each Cairo entry point to its tests; the `testnet-v1` classes built
+  with Scarb 2.18.0 and 2.22.0 compared), a scope freeze procedure in
+  [SECURITY.md](SECURITY.md#freezing-the-scope), and a static analysis workflow (Cairo lint on the
+  library code, semgrep on the kit, build digests).
+
 ## 2026-12-11
 
 - `HybridMigratableAccountV2` and the dormant account: `upgrade` installs only a class that
