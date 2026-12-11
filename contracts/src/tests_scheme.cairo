@@ -14,8 +14,8 @@ use starknet::{ClassHash, ContractAddress, SyscallResult, SyscallResultTrait};
 use crate::hybrid::{HybridPoseidonAccount, HybridShakeAccount, HybridShakeVerifierFalcon1024};
 use crate::migratable::LegacyOzLikeAccount::{ILegacyDispatcher, ILegacyDispatcherTrait};
 use crate::migratable::{
-    IMigratableDispatcher, IMigratableDispatcherTrait, LegacyOzLikeAccount, registration_hash,
-    rotation_hash,
+    HybridMigratableAccount, IMigratableDispatcher, IMigratableDispatcherTrait, LegacyOzLikeAccount,
+    registration_hash, rotation_hash,
 };
 use crate::migratable_v2::{
     HybridMigratableAccountV2, IMigratableV2Dispatcher, IMigratableV2DispatcherTrait,
@@ -777,4 +777,395 @@ fn mldsa_rotation_needs_the_setup_again() {
     assert_eq!(a.is_valid_signature(MSG, mldsa_sig_b()), starknet::VALIDATED);
     assert_eq!(a.is_valid_signature(MSG, mldsa_sig()), 0);
     transact(account, array![], mldsa_sig_b()).unwrap_syscall();
+}
+// ---------------------------------------------------------------- upgrade guard
+
+/// Stands in for an earlier build of V2: reads any non-empty key as registered and has no
+/// upgrade guard mark.
+#[starknet::contract]
+pub mod UnmarkedV2Like {
+    use starknet::storage::{Vec, VecTrait};
+    use starknet::{ClassHash, SyscallResultTrait};
+
+    #[storage]
+    struct Storage {
+        falcon_public_key: Vec<felt252>,
+    }
+
+    #[external(v0)]
+    fn is_falcon_registered(self: @ContractState) -> bool {
+        self.falcon_public_key.len() != 0
+    }
+
+    /// Like the earlier build: replaces the class without checking it.
+    #[external(v0)]
+    fn upgrade(ref self: ContractState, new_class_hash: ClassHash) {
+        starknet::syscalls::replace_class_syscall(new_class_hash).unwrap_syscall();
+    }
+}
+
+/// Carries the mark but reads the account as unregistered.
+#[starknet::contract]
+pub mod MarkedUnregistered {
+    #[storage]
+    struct Storage {}
+
+    #[external(v0)]
+    fn is_falcon_registered(self: @ContractState) -> bool {
+        false
+    }
+
+    #[external(v0)]
+    fn upgrade_guard_version(self: @ContractState) -> u32 {
+        1
+    }
+}
+
+/// Reads the key as registered, with a mark below the current version.
+#[starknet::contract]
+pub mod StaleMark {
+    use starknet::storage::{Vec, VecTrait};
+
+    #[storage]
+    struct Storage {
+        falcon_public_key: Vec<felt252>,
+    }
+
+    #[external(v0)]
+    fn is_falcon_registered(self: @ContractState) -> bool {
+        self.falcon_public_key.len() != 0
+    }
+
+    #[external(v0)]
+    fn upgrade_guard_version(self: @ContractState) -> u32 {
+        0
+    }
+}
+
+pub fn earlier_class() -> ClassHash {
+    HybridMigratableAccount::TEST_CLASS_HASH.try_into().unwrap()
+}
+
+pub fn unmarked_v2_like() -> ClassHash {
+    UnmarkedV2Like::TEST_CLASS_HASH.try_into().unwrap()
+}
+
+pub fn upgrade_to_call(account: ContractAddress, class_hash: ClassHash) -> Call {
+    Call { to: account, selector: selector!("upgrade"), calldata: array![class_hash.into()].span() }
+}
+
+/// A V2 account on Falcon-1024 (57-felt key).
+fn falcon1024_account() -> ContractAddress {
+    let account = v2_account();
+    let up = set_pq_key_call(
+        account, falcon1024_pk(), falcon1024(), class(0), falcon1024_rotation_proof(),
+    );
+    signed(account, array![up]).unwrap_syscall();
+    account
+}
+
+#[test]
+fn upgrade_back_to_earlier_class_with_57_felt_key_reverts() {
+    let account = falcon1024_account();
+    let back = upgrade_to_call(account, earlier_class());
+    assert_reverts_with(
+        transact(account, array![back], falcon1024_sig()),
+        HybridMigratableAccountV2::UPGRADE_UNGUARDED,
+    );
+    assert_eq!(get_class_hash_at_syscall(account).unwrap_syscall(), v2());
+    assert_on_falcon1024(account);
+}
+
+#[test]
+fn upgrade_back_to_earlier_class_with_43_felt_key_reverts() {
+    let account = v2_account();
+    signed(account, array![to_mldsa(account)]).unwrap_syscall();
+    let back = upgrade_to_call(account, earlier_class());
+    assert_reverts_with(
+        transact(account, array![back], mldsa_sig()),
+        HybridMigratableAccountV2::UPGRADE_UNGUARDED,
+    );
+    assert_eq!(get_class_hash_at_syscall(account).unwrap_syscall(), v2());
+    assert_on_mldsa(account);
+}
+
+#[test]
+fn upgrade_back_to_earlier_class_with_29_felt_key_reverts() {
+    // The earlier class has no mark: even a key it would read as registered does not let the
+    // account leave the guarded classes.
+    let account = v2_account();
+    assert_reverts_with(
+        signed(account, array![upgrade_to_call(account, earlier_class())]),
+        HybridMigratableAccountV2::UPGRADE_UNGUARDED,
+    );
+    assert_eq!(get_class_hash_at_syscall(account).unwrap_syscall(), v2());
+    assert_unchanged(account);
+}
+
+#[test]
+fn upgrade_to_a_plain_ecdsa_class_reverts() {
+    let account = v2_account();
+    let legacy: ClassHash = LegacyOzLikeAccount::TEST_CLASS_HASH.try_into().unwrap();
+    assert_reverts_with(
+        signed(account, array![upgrade_to_call(account, legacy)]),
+        HybridMigratableAccountV2::UPGRADE_UNGUARDED,
+    );
+    assert_eq!(get_class_hash_at_syscall(account).unwrap_syscall(), v2());
+    assert_unchanged(account);
+}
+
+#[test]
+fn upgrade_to_a_marked_v2_with_57_felt_key_works() {
+    let account = falcon1024_account();
+    transact(account, array![upgrade_to_call(account, v2())], falcon1024_sig()).unwrap_syscall();
+    assert_eq!(get_class_hash_at_syscall(account).unwrap_syscall(), v2());
+    assert_on_falcon1024(account);
+}
+
+#[test]
+fn upgrade_to_an_unmarked_earlier_v2_build_reverts_at_the_first_step() {
+    // [upgrade(earlier V2 build), upgrade(earlier class)] in one transaction: the first call
+    // already reverts, so the second never runs.
+    let account = falcon1024_account();
+    let calls = array![
+        upgrade_to_call(account, unmarked_v2_like()), upgrade_to_call(account, earlier_class()),
+    ];
+    assert_reverts_with(
+        transact(account, calls, falcon1024_sig()), HybridMigratableAccountV2::UPGRADE_UNGUARDED,
+    );
+    assert_eq!(get_class_hash_at_syscall(account).unwrap_syscall(), v2());
+    assert_on_falcon1024(account);
+}
+
+#[test]
+fn upgrade_to_a_marked_class_that_reads_the_key_as_unregistered_reverts() {
+    let account = v2_account();
+    let marked: ClassHash = MarkedUnregistered::TEST_CLASS_HASH.try_into().unwrap();
+    assert_reverts_with(
+        signed(account, array![upgrade_to_call(account, marked)]),
+        HybridMigratableAccountV2::UPGRADE_UNREGISTERS,
+    );
+    assert_eq!(get_class_hash_at_syscall(account).unwrap_syscall(), v2());
+    assert_unchanged(account);
+}
+
+#[test]
+fn upgrade_with_a_stale_mark_reverts() {
+    let account = v2_account();
+    let stale: ClassHash = StaleMark::TEST_CLASS_HASH.try_into().unwrap();
+    assert_reverts_with(
+        signed(account, array![upgrade_to_call(account, stale)]),
+        HybridMigratableAccountV2::UPGRADE_UNGUARDED,
+    );
+    assert_eq!(get_class_hash_at_syscall(account).unwrap_syscall(), v2());
+    assert_unchanged(account);
+}
+
+#[test]
+fn v2_reports_the_upgrade_guard_mark() {
+    let account = v2_account();
+    let ret = call_contract_syscall(account, selector!("upgrade_guard_version"), array![].span())
+        .unwrap_syscall();
+    assert_eq!(ret, array![1].span());
+}
+
+// ---------------------------------------------------------------- upgrade guard, more shapes
+
+/// Reads the key as registered; `upgrade_guard_version` returns a felt above the u32 range.
+#[starknet::contract]
+pub mod OversizedMark {
+    use starknet::storage::{Vec, VecTrait};
+
+    #[storage]
+    struct Storage {
+        falcon_public_key: Vec<felt252>,
+    }
+
+    #[external(v0)]
+    fn is_falcon_registered(self: @ContractState) -> bool {
+        self.falcon_public_key.len() != 0
+    }
+
+    #[external(v0)]
+    fn upgrade_guard_version(self: @ContractState) -> felt252 {
+        0x100000001
+    }
+}
+
+/// Reads the key as registered; `upgrade_guard_version` returns two values.
+#[starknet::contract]
+pub mod TwoValueMark {
+    use starknet::storage::{Vec, VecTrait};
+
+    #[storage]
+    struct Storage {
+        falcon_public_key: Vec<felt252>,
+    }
+
+    #[external(v0)]
+    fn is_falcon_registered(self: @ContractState) -> bool {
+        self.falcon_public_key.len() != 0
+    }
+
+    #[external(v0)]
+    fn upgrade_guard_version(self: @ContractState) -> (u32, u32) {
+        (1, 1)
+    }
+}
+
+pub fn marked_unregistered() -> ClassHash {
+    MarkedUnregistered::TEST_CLASS_HASH.try_into().unwrap()
+}
+
+#[test]
+fn upgrade_with_a_mark_above_u32_reverts() {
+    let account = v2_account();
+    let oversized: ClassHash = OversizedMark::TEST_CLASS_HASH.try_into().unwrap();
+    assert_reverts_with(
+        signed(account, array![upgrade_to_call(account, oversized)]),
+        HybridMigratableAccountV2::UPGRADE_UNGUARDED,
+    );
+    assert_eq!(get_class_hash_at_syscall(account).unwrap_syscall(), v2());
+    assert_unchanged(account);
+}
+
+#[test]
+fn upgrade_with_a_two_value_mark_reverts() {
+    let account = v2_account();
+    let two: ClassHash = TwoValueMark::TEST_CLASS_HASH.try_into().unwrap();
+    assert_reverts_with(
+        signed(account, array![upgrade_to_call(account, two)]),
+        HybridMigratableAccountV2::UPGRADE_UNGUARDED,
+    );
+    assert_eq!(get_class_hash_at_syscall(account).unwrap_syscall(), v2());
+    assert_unchanged(account);
+}
+
+#[test]
+fn upgrade_to_a_marked_v2_with_29_felt_key_works() {
+    let account = v2_account();
+    signed(account, array![upgrade_to_call(account, v2())]).unwrap_syscall();
+    assert_eq!(get_class_hash_at_syscall(account).unwrap_syscall(), v2());
+    assert_unchanged(account);
+}
+
+#[test]
+fn upgrade_to_a_marked_v2_with_43_felt_key_works() {
+    let account = v2_account();
+    signed(account, array![to_mldsa(account)]).unwrap_syscall();
+    transact(account, array![upgrade_to_call(account, v2())], mldsa_sig()).unwrap_syscall();
+    assert_eq!(get_class_hash_at_syscall(account).unwrap_syscall(), v2());
+    assert_on_mldsa(account);
+}
+
+#[test]
+fn unmarked_v2_build_upgrades_without_a_check_so_the_first_step_must_be_refused() {
+    // Control: an account that already runs the unmarked build can go to the earlier class in
+    // one call. From a guarded class the same two-step path stops at the first step (see
+    // upgrade_to_an_unmarked_earlier_v2_build_reverts_at_the_first_step).
+    let account = deploy(LegacyOzLikeAccount::TEST_CLASS_HASH);
+    ILegacyDispatcher { contract_address: account }.upgrade(unmarked_v2_like());
+    call_contract_syscall(account, selector!("upgrade"), array![earlier_class().into()].span())
+        .unwrap_syscall();
+    assert_eq!(get_class_hash_at_syscall(account).unwrap_syscall(), earlier_class());
+}
+
+// ---------------------------------------------------------------- class must not change
+
+/// Does what `MockSchemeSetup` does, then replaces the account's class.
+#[starknet::contract]
+pub mod ClassSwappingSetup {
+    use starknet::SyscallResultTrait;
+    use starknet::storage::{
+        MutableVecTrait, StoragePointerReadAccess, StoragePointerWriteAccess, Vec,
+    };
+
+    #[storage]
+    struct Storage {
+        falcon_public_key: Vec<felt252>,
+        mock_cache: felt252,
+    }
+
+    #[external(v0)]
+    fn setup_pq_key(ref self: ContractState) {
+        self.mock_cache.write(self.falcon_public_key.at(0).read());
+        starknet::syscalls::replace_class_syscall(
+            crate::migratable::LegacyOzLikeAccount::TEST_CLASS_HASH.try_into().unwrap(),
+        )
+            .unwrap_syscall();
+    }
+}
+
+/// Accepts every signature and replaces the account's class while doing so.
+#[starknet::contract]
+pub mod ClassSwappingVerifier {
+    use starknet::SyscallResultTrait;
+
+    #[storage]
+    struct Storage {}
+
+    #[external(v0)]
+    fn is_valid_signature(self: @ContractState, hash: felt252, signature: Array<felt252>) -> felt252 {
+        starknet::syscalls::replace_class_syscall(
+            crate::migratable::LegacyOzLikeAccount::TEST_CLASS_HASH.try_into().unwrap(),
+        )
+            .unwrap_syscall();
+        starknet::VALIDATED
+    }
+}
+
+pub fn class_swapping_setup() -> ClassHash {
+    ClassSwappingSetup::TEST_CLASS_HASH.try_into().unwrap()
+}
+
+fn class_swapping_verifier() -> ClassHash {
+    ClassSwappingVerifier::TEST_CLASS_HASH.try_into().unwrap()
+}
+
+#[test]
+fn set_pq_key_with_a_setup_that_replaces_the_class_reverts() {
+    let account = v2_account();
+    let call = set_pq_key_call(account, mock_key(), mock_verifier(), class_swapping_setup(), mock_proof());
+    assert_reverts_with(signed(account, array![call]), HybridMigratableAccountV2::CLASS_CHANGED);
+    assert_eq!(get_class_hash_at_syscall(account).unwrap_syscall(), v2());
+    assert_unchanged(account);
+}
+
+#[test]
+fn set_pq_key_with_a_verifier_that_replaces_the_class_reverts() {
+    let account = v2_account();
+    let call = set_pq_key_call(account, mock_key(), class_swapping_verifier(), class(0), array![1]);
+    assert_reverts_with(signed(account, array![call]), HybridMigratableAccountV2::CLASS_CHANGED);
+    assert_eq!(get_class_hash_at_syscall(account).unwrap_syscall(), v2());
+    assert_unchanged(account);
+}
+
+#[test]
+fn verifier_switch_to_a_verifier_that_replaces_the_class_reverts() {
+    let account = v2_account();
+    let call = Call {
+        to: account,
+        selector: selector!("set_verifier_class_hash"),
+        calldata: array![class_swapping_verifier().into()].span(),
+    };
+    assert_reverts_with(signed(account, array![call]), HybridMigratableAccountV2::CLASS_CHANGED);
+    assert_eq!(get_class_hash_at_syscall(account).unwrap_syscall(), v2());
+    assert_unchanged(account);
+}
+
+#[test]
+fn migrate_with_a_setup_that_replaces_the_class_reverts() {
+    let account = deploy(LegacyOzLikeAccount::TEST_CLASS_HASH);
+    ILegacyDispatcher { contract_address: account }.upgrade(v2());
+    let mut calldata = array![ECDSA_PK];
+    Serde::serialize(@mock_key(), ref calldata);
+    calldata.append(mock_verifier().into());
+    calldata.append(class_swapping_setup().into());
+    Serde::serialize(@mock_sig(registration_hash(ECDSA_PK, mock_key().span())), ref calldata);
+    assert_reverts_with(
+        call_contract_syscall(account, selector!("migrate"), calldata.span()),
+        HybridMigratableAccountV2::CLASS_CHANGED,
+    );
+    assert_eq!(get_class_hash_at_syscall(account).unwrap_syscall(), v2());
+    assert!(!IMigratableV2Dispatcher { contract_address: account }.is_falcon_registered());
 }

@@ -6,7 +6,7 @@
 //   node scripts/release_manifest.mjs --chain      # read-only, Sepolia: classes declared, guard deployed
 //   node scripts/release_manifest.mjs --write [--commit]   # rebuild it from contracts/target/dev
 //
-// --release NAME picks the release (testnet-v1, the default, or testnet-v2); build each with the
+// --release NAME picks the release (testnet-v1, the default, testnet-v2 or testnet-v2.1); build each with the
 // toolchain its RELEASES entry records. --manifest PATH checks another copy. --write keeps the
 // recorded declare transactions, guard instance and source commit; --commit records the current
 // git HEAD instead.
@@ -108,8 +108,53 @@ const RELEASES = {
       "falcon-1024": { class: "HybridShakeVerifierFalcon1024", scheme: "falcon-1024" },
     },
     default_verifier: "ml-dsa-44",
+    // Superseded builds: kept on record as declared (accounts may run them), never rebuilt. --write
+    // copies their earlier entry, --check requires the entry and this class hash.
+    deprecated: {
+      HybridMigratableAccountV2: {
+        class_hash: "0x7c7c9de03f30291427331176d5e64922c6f457c0ebf86ce09555f485091b154",
+        reason: "superseded by testnet-v2.1 (upgrade guard); accounts on this build should upgrade",
+      },
+    },
+  },
+  // testnet-v2.1: V2 and the dormant account with the upgrade guard (upgrade installs only classes
+  // that carry upgrade_guard_version), declared 2026-12-11 (release/testnet-v2.1-evidence.json). The
+  // verifiers and the setup are the testnet-v2 declarations, unchanged.
+  "testnet-v2.1": {
+    classes: {
+      HybridMigratableAccountV2: { role: "account", declarable: true },
+      HybridDormantAccount: { role: "account", declarable: true },
+      HybridMlDsa44Verifier: { role: "verifier", declarable: true },
+      MlDsa44KeySetup: { role: "setup", declarable: true },
+      HybridShakeVerifierFalcon1024: { role: "verifier", declarable: true },
+    },
+    // V2 and the dormant account here; the verifiers and the setup are filled below from testnet-v2.
+    declareTx: {
+      HybridMigratableAccountV2: "0x436df73c23e37bd02045245b5e7c01163e898536d983dbf19a733b3a5b15cdd",
+      HybridDormantAccount: "0x2aa73b37b3a7912ca6b98d854e19f48222f5177e288c5fe6e00086ccb1ffffc",
+    },
+    toolchain: {
+      scarb: "2.22.0", cairo: "2.22.0", sierra: "1.10.0", snforge: "0.64.1",
+      universal_sierra_compiler: "2.11.0-rc.1", starknet_js: "10.8.0", noble_post_quantum: "0.6.1",
+    },
+    patches: { "ml-dsa-44/": "vendor/provably-fast/ml-dsa-44", "falcon-1024/": "vendor/provably-fast/falcon-1024" },
+    note: "Experimental, unaudited, testnet only. Supersedes the testnet-v2 build of HybridMigratableAccountV2. Class hashes are Sepolia declarations.",
+    source: {
+      provably_fast_ml_dsa_44_bundle: "78c83599f57ecb28847ba3ebc4528598318129b8",
+      provably_fast_falcon_1024_bundle: "bf7fd8785a189164d638e7f7c11d261c9e864d56",
+    },
+    verifiers: {
+      "ml-dsa-44": { class: "HybridMlDsa44Verifier", scheme: "ml-dsa-44", setup: "MlDsa44KeySetup" },
+      "falcon-1024": { class: "HybridShakeVerifierFalcon1024", scheme: "falcon-1024" },
+    },
+    default_verifier: "ml-dsa-44",
   },
 };
+// The classes testnet-v2.1 shares with testnet-v2 keep their declare transactions.
+for (const [name, tx] of Object.entries(RELEASES["testnet-v2"].declareTx)) {
+  const same = RELEASES["testnet-v2.1"].classes[name] && name !== "HybridMigratableAccountV2";
+  if (same) RELEASES["testnet-v2.1"].declareTx[name] = tx;
+}
 const REL = RELEASES[RELEASE];
 if (!REL) { console.error(`unknown release ${RELEASE}; known: ${Object.keys(RELEASES).join(", ")}`); process.exit(2); }
 const CLASSES = REL.classes;
@@ -152,7 +197,13 @@ function write() {
     ? execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" }).trim()
     : old.source.commit;
   const classes = {};
+  const deprecated = {};
+  for (const [name, d] of Object.entries(REL.deprecated ?? {})) {
+    if (!old.classes?.[name]) throw new Error(`${name} is deprecated but ${MANIFEST} has no earlier entry to keep`);
+    deprecated[name] = d.reason;
+  }
   for (const [name, meta] of Object.entries(CLASSES)) {
+    if (deprecated[name]) { classes[name] = old.classes[name]; continue; }
     classes[name] = {
       role: meta.role,
       ...built(name),
@@ -172,6 +223,7 @@ function write() {
     default_verifier: REL.default_verifier,
     ...(REL.guard && { guard_instance: old.guard_instance ?? REL.guard }),
     ...(REL.legacy && { legacy_account_classes: old.legacy_account_classes ?? {} }),
+    ...(Object.keys(deprecated).length && { deprecated }),
   };
   writeFileSync(MANIFEST, JSON.stringify(manifest, null, 2) + "\n");
   console.log(`wrote ${MANIFEST} (${Object.keys(classes).length} classes, source ${commit.slice(0, 7)})`);
@@ -181,7 +233,15 @@ function check() {
   const m = JSON.parse(readFileSync(MANIFEST, "utf8"));
   const bad = [];
   const line = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) bad.push(what); };
+  // A deprecated class stays on record (it is declared and accounts may run it) but is no longer
+  // built from this commit: the manifest must keep its entry with the recorded class hash.
   for (const name of Object.keys(CLASSES)) {
+    const dep = REL.deprecated?.[name];
+    if (dep) {
+      const kept = !!m.deprecated?.[name] && same(m.classes?.[name]?.class_hash, dep.class_hash);
+      line(kept, `${name} deprecated, record kept ${dep.class_hash}${kept ? "" : ` (manifest has ${m.classes?.[name]?.class_hash ?? "no entry"}, deprecated ${m.deprecated?.[name] ? "set" : "missing"})`}`);
+      continue;
+    }
     const want = m.classes?.[name];
     if (!want) { line(false, `${name}: missing from the manifest`); continue; }
     const got = built(name);

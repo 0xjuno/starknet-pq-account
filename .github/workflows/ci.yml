@@ -34,8 +34,8 @@ jobs:
       - name: Kit key derivation and account inspection (offline)
         working-directory: signer
         run: node --test pq_keys.test.mjs pq_account_kit.test.mjs && node wallet_profiles_check.mjs
-      - name: Built classes match release testnet-v2 (scarb 2.22.0 builds)
-        run: node scripts/release_manifest.mjs --check --release testnet-v2
+      - name: Built classes match releases testnet-v2 and testnet-v2.1 (scarb 2.22.0 builds)
+        run: node scripts/release_manifest.mjs --check --release testnet-v2 && node scripts/release_manifest.mjs --check --release testnet-v2.1
       # Exact count (==), last summary block only. Runs the tests again on the cached build: a
       # deleted or ignored test fails here even when the rest passes.
       - name: Test count is exact (scripts/cairo_tests.mjs)

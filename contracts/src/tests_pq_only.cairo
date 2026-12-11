@@ -264,3 +264,14 @@ fn falcon512_key_under_falcon1024_pq_only_reverts() {
     assert_reverts_with(transact(account, array![call], hybrid_sig()), INVALID_PROOF);
     assert_unchanged(account);
 }
+
+#[test]
+fn pq_only_account_upgrades_to_a_marked_v2() {
+    let account = pq_only_account();
+    transact(account, array![upgrade_call(account)], falcon_sig()).unwrap_syscall();
+    assert_eq!(
+        starknet::syscalls::get_class_hash_at_syscall(account).unwrap_syscall(),
+        crate::migratable_v2::HybridMigratableAccountV2::TEST_CLASS_HASH,
+    );
+    assert_pq_only(account);
+}

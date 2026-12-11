@@ -71,5 +71,8 @@
       "scheme": "falcon-1024"
     }
   },
-  "default_verifier": "ml-dsa-44"
+  "default_verifier": "ml-dsa-44",
+  "deprecated": {
+    "HybridMigratableAccountV2": "superseded by testnet-v2.1 (upgrade guard); accounts on this build should upgrade"
+  }
 }

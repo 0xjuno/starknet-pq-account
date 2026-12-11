@@ -121,6 +121,31 @@ Same limits as `testnet-v1`: experimental, unaudited, testnet only. The kit does
 manifest: `signer/verifiers.mjs` reads `testnet-v1` only, and the scheme table that would dispatch
 on `scheme` is PF-14 work.
 
+The `HybridMigratableAccountV2` build above is deprecated (`deprecated` in `testnet-v2.json`): its
+`upgrade` does not check the class it installs. `--check` lists it without rebuilding it.
+
+## Release `testnet-v2.1`: upgrade guard
+
+[`testnet-v2.1.json`](testnet-v2.1.json) pins `HybridMigratableAccountV2` and
+`HybridDormantAccount` with the upgrade guard: `upgrade` installs only a class that returns
+`UPGRADE_GUARD_VERSION` or more from `upgrade_guard_version()` and still reads the stored PQ key as
+registered ([`scheme-switch.md`](../contracts/docs/scheme-switch.md)). The two verifiers and the
+setup are the `testnet-v2` declarations, unchanged. The two accounts were declared on Sepolia on
+2026-12-11: `HybridMigratableAccountV2` `0x39b39bcd…9fbc`
+([0x436df73c…](https://sepolia.voyager.online/tx/0x436df73c23e37bd02045245b5e7c01163e898536d983dbf19a733b3a5b15cdd)) and `HybridDormantAccount`
+`0x53b2c208…d4e8` ([0x2aa73b37…](https://sepolia.voyager.online/tx/0x2aa73b37b3a7912ca6b98d854e19f48222f5177e288c5fe6e00086ccb1ffffc)).
+
+Checked on Sepolia the same day ([`testnet-v2.1-evidence.json`](testnet-v2.1-evidence.json),
+`signer/v21_guard_sepolia.mjs`): from a V2.1 account with a Falcon-1024 key, `upgrade` to the
+`testnet-v1` class and to the `testnet-v2` V2 both revert with `Migratable: unguarded class`;
+`upgrade` to V2.1 succeeds; a dormant account, once activated, upgrades to V2.1.
+
+```sh
+(cd contracts && ASDF_SCARB_VERSION=2.22.0 scarb build)
+node scripts/release_manifest.mjs --check --release testnet-v2.1   # offline; also run by CI
+node scripts/release_manifest.mjs --chain --release testnet-v2.1   # read-only: declared, declare txs match
+```
+
 ## Tagging
 
 After the PR is merged, the maintainer tags the merge commit:

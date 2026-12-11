@@ -1,0 +1,84 @@
+{
+  "release": "testnet-v2.1",
+  "network": "SN_SEPOLIA",
+  "experimental": true,
+  "note": "Experimental, unaudited, testnet only. Supersedes the testnet-v2 build of HybridMigratableAccountV2. Class hashes are Sepolia declarations.",
+  "source": {
+    "commit": "77c3dde094845f2d6309a9f03b8cb3cac90aa71a",
+    "provably_fast_ml_dsa_44_bundle": "78c83599f57ecb28847ba3ebc4528598318129b8",
+    "provably_fast_falcon_1024_bundle": "bf7fd8785a189164d638e7f7c11d261c9e864d56",
+    "provably_fast_patches": {
+      "ml-dsa-44/record-mj_2e2f9ddebbcc4281b07d84937ae0ffbc.patch": "281b100eef3784fea37f620e65653643c6ca812b8e37bdbf91afaac0ca906d1d",
+      "ml-dsa-44/cache.cairo": "d507ac3ced746097883c3c2f46d367941ba63d7fc73d0100460c458bf2239d6f",
+      "falcon-1024/record-fk_2956035507114a6c89165c8cc8e8fe56.patch": "1df6049694d77f84552d6df6c8fe8dcb81ada28ad9b3418d4fee038b7f14c98b"
+    }
+  },
+  "toolchain": {
+    "scarb": "2.22.0",
+    "cairo": "2.22.0",
+    "sierra": "1.10.0",
+    "snforge": "0.64.1",
+    "universal_sierra_compiler": "2.11.0-rc.1",
+    "starknet_js": "10.8.0",
+    "noble_post_quantum": "0.6.1"
+  },
+  "classes": {
+    "HybridMigratableAccountV2": {
+      "role": "account",
+      "class_hash": "0x39b39bcde75ac1c1b1adae4dff8ce400bc6e27795b8919c0eea200cf74b9fbc",
+      "compiled_class_hash": "0x7f5844d11d2e4603f84a73338df32efbc17b809c2281adeeea2eac1a0bd97f2",
+      "sierra_sha256": "e08584e7e3d63f62f64ce28f2c4996cabfe17d5312c6863dbf633a82c36aff49",
+      "casm_sha256": "e3ac0dcb84a23bd5af4c21f8fd83e5e5de18bb3d069a5f3ce7e582d3dace5d07",
+      "declarable": true,
+      "declare_tx": "0x436df73c23e37bd02045245b5e7c01163e898536d983dbf19a733b3a5b15cdd"
+    },
+    "HybridDormantAccount": {
+      "role": "account",
+      "class_hash": "0x53b2c208043c3b94c7f4092920189e27f36eaa916a951285cd5d5584201d4e8",
+      "compiled_class_hash": "0x4bc1057875f38e85ea31da8df51f8bc1dc77321a3b177a514caa333c5a04973",
+      "sierra_sha256": "386623b87963e0d1446ff76080e8f17eccaa21fed4ea080bcbaf26cb63e2a9b9",
+      "casm_sha256": "ab038071557f9f02015419578c7934c9428ae8fac9f73020d6155346c3524222",
+      "declarable": true,
+      "declare_tx": "0x2aa73b37b3a7912ca6b98d854e19f48222f5177e288c5fe6e00086ccb1ffffc"
+    },
+    "HybridMlDsa44Verifier": {
+      "role": "verifier",
+      "class_hash": "0x35cd62eef749b97d512003946b8e286c6a642352c83aa3a018598f6d15a5974",
+      "compiled_class_hash": "0x125a5094a8c458df1e08eb3e4c21d35ba8377045c93b3de51466bc6796ff4c0",
+      "sierra_sha256": "06ff68f24bb5befb623398c19a9027cb7e47d3ed69ea8eb043b7e28894752b2b",
+      "casm_sha256": "f37fa20c4551e5a944951c1e0ea4b475718ad4ce399c5777e26f1b8c5b5e8ac9",
+      "declarable": true,
+      "declare_tx": "0x55b2e1cf3bb6962e1778f77c6fce731d77953a12f6bfa59ecdf44a24718514b"
+    },
+    "MlDsa44KeySetup": {
+      "role": "setup",
+      "class_hash": "0x7aa0d9ef9ad35319d5170fc1d2661ff03f98c8fd7df0fd8122c03f20cd7e088",
+      "compiled_class_hash": "0x2a18c4da5b27e756cfe31b86995e8fb25a86970c58291e240e9f2f1058758ae",
+      "sierra_sha256": "286145582c3f11e98f02b3bffecb88028d07b9e27c8fab7889caa7c7981bb61d",
+      "casm_sha256": "22829065ab6d210f8d60caf0cf078dd085e60c61460d3c9c8ed0c982acb80fc5",
+      "declarable": true,
+      "declare_tx": "0x65cbd374c750205134da3561e820eb62e71996c7fb0633b42d2b49dbe12b990"
+    },
+    "HybridShakeVerifierFalcon1024": {
+      "role": "verifier",
+      "class_hash": "0x647ae0aa39903ec2e15c33bee124ff72120e63ad39adc5368cc52799cd4661d",
+      "compiled_class_hash": "0xdcf08e62ee942a5a02315bc738006da9fc24826a2d1d5c76afa566f5340ee8",
+      "sierra_sha256": "31979839d438d0da9c5c1729703401b5260aabf80f59ce5f79de365c5a705960",
+      "casm_sha256": "ab3d88b6936a96d85b673de7b4accd773022e134d93550462d415ae2c4d9a34f",
+      "declarable": true,
+      "declare_tx": "0x62cffff0c2ef735b3537812a4de33dc7f183322202ca726b3ce735bef4ccc62"
+    }
+  },
+  "verifiers": {
+    "ml-dsa-44": {
+      "class": "HybridMlDsa44Verifier",
+      "scheme": "ml-dsa-44",
+      "setup": "MlDsa44KeySetup"
+    },
+    "falcon-1024": {
+      "class": "HybridShakeVerifierFalcon1024",
+      "scheme": "falcon-1024"
+    }
+  },
+  "default_verifier": "ml-dsa-44"
+}

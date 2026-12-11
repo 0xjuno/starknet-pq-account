@@ -1,8 +1,9 @@
 # Changing the post-quantum key or scheme: `HybridMigratableAccountV2`
 
-Status: experimental, unaudited, testnet only. The class is built and tested locally
-(`contracts/src/migratable_v2.cairo`, `tests_scheme.cairo`). It is not declared on Sepolia and is
-not in `release/testnet-v1.json`. It has been tested with SHAKE-256 Falcon-512, Falcon-1024
+Status: experimental, unaudited, testnet only. The class (`contracts/src/migratable_v2.cairo`,
+tests in `tests_scheme.cairo`) is declared on Sepolia as release `testnet-v2.1`
+([`release/testnet-v2.1.json`](../../release/testnet-v2.1.json)); the earlier `testnet-v2` build is
+deprecated. It is not in `release/testnet-v1.json`. It has been tested with SHAKE-256 Falcon-512, Falcon-1024
 (`HybridShakeVerifierFalcon1024`, PF-14, [`bench/pf14`](../../bench/pf14/README.md)), ML-DSA-44
 (`HybridMlDsa44Verifier` with the setup class `MlDsa44KeySetup`, PF-13,
 [`bench/pf13`](../../bench/pf13/README.md)) and a mock scheme with a setup class (see [Tests](#tests)).
@@ -26,7 +27,9 @@ checked through that verifier, that the owner can sign with it. It is needed onc
 | Registered | key length is 29 | a key is stored |
 | PQ key | `rotate_falcon_public_key(key, proof)`, 29 felts, same verifier | `set_pq_key(key, verifier, setup, proof)`, any length, any verifier |
 | `migrate`, `MigrationData`, constructor | key, verifier | key, verifier, setup class |
-| `set_verifier_class_hash`, `rotate_ecdsa_public_key`, `upgrade`, getters, bootstrap | | unchanged |
+| `upgrade` | not checked | installs only a class with the upgrade guard mark that reads the key as registered |
+| `set_verifier_class_hash`, `rotate_ecdsa_public_key` | | as before, and revert if a library-called class replaced the account's class |
+| getters, bootstrap | | unchanged |
 
 Storage names and types are the same, so an account that upgrades keeps its keys and verifier.
 `falcon_public_key` is the PQ key's storage name whatever the scheme, because the declared
@@ -82,10 +85,25 @@ sending (`signer/pq_account_kit.mjs`). `migrationCalls` takes `setupClass` when 
 - **The proof is not an authorization.** It prevents lock-out. Authority comes from the
   transaction's own hybrid signature, so an ECDSA-only transaction cannot call `set_pq_key`.
 - **Downgrades are possible.** An account can move to a weaker scheme by its own hybrid signature.
-- **`upgrade` is not checked**, as on the earlier class: the class it installs is trusted.
-  Do not upgrade an account with a Falcon-1024 or ML-DSA-44 key back to an earlier class: the
-  earlier class reads any key but a 29-felt one as unregistered and accepts an ECDSA-only migrate
-  again.
+- **`upgrade` installs only a class with the upgrade guard mark.** Right after the class is
+  replaced, the account calls itself: the new class must return `UPGRADE_GUARD_VERSION` (1) or
+  more from `upgrade_guard_version()` and `true` from `is_falcon_registered()`, or the upgrade
+  reverts. The mark is a promise the new class makes, not a proof: use only reviewed class hashes
+  from a release manifest. Earlier classes have no mark, so `upgrade` does not move an account
+  back to them.
+- **The class does not change in the other entry points.** `migrate` (and the Argent upgrade
+  callbacks), `set_pq_key`, `set_verifier_class_hash` and `rotate_ecdsa_public_key` on V2, and
+  `activate` on the dormant account, library-call a setup or verifier class that runs in the
+  account's context. Each reads the account's class before and after and reverts if it changed.
+  This covers the `upgrade` path and these entry points only: the setup and verifier classes are
+  still the owner's choice, so use only reviewed hashes for them too.
+- **What a class with the mark promises** (the ABI the next class keeps):
+  `upgrade_guard_version() -> u32` returns 1 or more; `is_falcon_registered() -> bool` is true for
+  any PQ key the scheme verifiers use, not only a 29-felt one; its own `upgrade` makes the same
+  two checks; and the entry points above keep the class check.
+- **Earlier build.** The `testnet-v2` build of V2 (`0x7c7c9de0…b154`) has no guard in `upgrade`.
+  Accounts that run it should upgrade to the `testnet-v2.1` class, and until then should not
+  upgrade to an earlier class.
 - **Setup must fit one transaction.** A scheme whose setup exceeds the execution gas cap (ML-DSA-87
   at about 3.1B, external figure) cannot use `set_pq_key` as it is.
 - `rotate_falcon_public_key` no longer exists on V2. `rotationCalls` in the kit targets the
@@ -93,7 +111,7 @@ sending (`signer/pq_account_kit.mjs`). `migrationCalls` takes `setupClass` when 
 
 ## Tests
 
-`contracts/src/tests_scheme.cairo`, 26 cases, run as transactions (`__validate__`, then
+`contracts/src/tests_scheme.cairo`, 58 cases, run as transactions (`__validate__`, then
 `__execute__`). Each failing case asserts its revert reason and that the keys, the verifier
 pointer and signature checks are as before.
 
@@ -139,6 +157,6 @@ Falcon-512, Falcon-1024 and ML-DSA-44 (where the kit's proof and signature equal
 
 ## Size
 
-Scarb 2.18.0, audited libfunc list: 9,748 CASM felts, 4,564 Sierra felts, 593,775,360 declare L2
-gas by the PF-04 formula (10.2% of the 5.8e9 block cap). The earlier class is 8,866 and 4,124.
-Transaction gas has not been measured.
+testnet-v2.1 build (Scarb 2.22.0, audited libfunc list, CI 2026-12-11): 10,493 CASM felts, 4,817
+Sierra felts, 634,821,120 declare L2 gas by the PF-04 formula (10.9% of the 5.8e9 block cap). The
+budgets are in `bench/pf13/gas/budgets.json` and `bench/pf14/gas/budgets.json`.

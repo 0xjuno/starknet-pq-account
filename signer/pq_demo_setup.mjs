@@ -20,8 +20,9 @@ import { KEYS, RPC, TARGET } from "./config.mjs";
 
 const provider = new RpcProvider({ nodeUrl: RPC });
 const SCHEME = process.argv[2];
-// V2 and the ML-DSA-44 classes as declared by PF-13 step 10 (a scarb 2.22.0 build; a local build with
-// another toolchain hashes differently). Falcon-1024 from the build in TARGET.
+// The ML-DSA-44 classes as declared by PF-13 step 10 (a scarb 2.22.0 build; a local build with
+// another toolchain hashes differently), V2 from release testnet-v2.1 (testnet-v2's build is
+// deprecated). Falcon-1024 from the build in TARGET.
 const PF13 = JSON.parse(readFileSync(new URL("../bench/pf13/sepolia.json", import.meta.url), "utf8")).classes;
 const SCHEMES = {
   "ml-dsa-44": { index: 2, out: "../bench/pf13/demo-sepolia.json", verifier: ["HybridMlDsa44Verifier", PF13.HybridMlDsa44Verifier],
@@ -70,7 +71,7 @@ async function send(acc, calls, l2Max, dataMax = 5000n) {
 }
 
 // 1. classes
-const V2 = PF13.HybridMigratableAccountV2;
+const V2 = JSON.parse(readFileSync(new URL("../release/testnet-v2.1.json", import.meta.url), "utf8")).classes.HybridMigratableAccountV2.class_hash;
 const VERIFIER = S.verifier[1] || classHashOf(S.verifier[0]);
 const SETUP = S.setup ? S.setup[1] : "0x0";
 const classes = { HybridMigratableAccountV2: V2, [S.verifier[0]]: VERIFIER, ...(S.setup ? { [S.setup[0]]: SETUP } : {}) };
