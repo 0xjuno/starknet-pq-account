@@ -110,9 +110,9 @@ export const KNOWN_VERIFIERS = {
 
 /**
  * Migratable classes the kit refuses even when a caller lists them. testnet-v2's
- * HybridMigratableAccountV2 has no check on its own `upgrade` (M1); PR #19 deprecates it and
- * replaces it with testnet-v2.1. verifiers_check.mjs checks that testnet-v2's V2 is listed here
- * and in no allow list.
+ * HybridMigratableAccountV2 has no check on its own `upgrade` (M1); release/testnet-v2.json marks it
+ * deprecated and testnet-v2.1 replaces it. verifiers_check.mjs checks that testnet-v2's V2 is listed
+ * here and in no allow list.
  */
 export const DEPRECATED_MIGRATABLE_CLASSES = {
   "0x7c7c9de03f30291427331176d5e64922c6f457c0ebf86ce09555f485091b154": "HybridMigratableAccountV2 of release testnet-v2: no check on upgrade (M1), replaced by testnet-v2.1",
@@ -122,13 +122,12 @@ export const DEPRECATED_MIGRATABLE_CLASSES = {
  * HybridMigratableAccountV2 builds: a migration to V2 and the `upgradeTo` of setPqKeyCalls and
  * pqOnlyCalls may install these. V2 is the newer, experimental lane (release/README.md: same
  * limits as testnet-v1, experimental, unaudited, testnet only); the default migration stays on
- * testnet-v1. Empty for now, so the kit refuses V2 until PR #19 merges: that PR adds testnet-v2.1's
- * HybridMigratableAccountV2 here (0x2f7e84e3c49e9784ba101f8c4af2b5b3a89b25842b19de008ac2114c1e7a40b,
- * not yet declared on Sepolia), together with its manifest. Pinned by hand because the kit reads
- * no files (it runs in wallets); verifiers_check.mjs compares it with the manifest then.
+ * testnet-v1. Holds testnet-v2.1's HybridMigratableAccountV2 (release/testnet-v2.1.json), whose
+ * `upgrade` installs only classes with the upgrade guard mark. Pinned by hand because the kit reads
+ * no files (it runs in wallets); verifiers_check.mjs compares it with the manifest.
  */
 export const KNOWN_V2_CLASSES = {
-  // PR #19: testnet-v2.1 HybridMigratableAccountV2 goes here.
+  "0x39b39bcde75ac1c1b1adae4dff8ce400bc6e27795b8919c0eea200cf74b9fbc": "HybridMigratableAccountV2 (release testnet-v2.1)",
 };
 
 /**

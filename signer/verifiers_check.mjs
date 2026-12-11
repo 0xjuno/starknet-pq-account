@@ -41,11 +41,13 @@ check("ALLOWED_VERIFIERS holds both SHAKE verifiers, not Poseidon",
   ALLOWED_VERIFIERS.length === 2 && ALLOWED_VERIFIERS.includes(SMALL) && ALLOWED_VERIFIERS.includes(BASELINE) && !ALLOWED_VERIFIERS.includes(POSEIDON));
 check("MIGRATABLE_CLASS is pinned", MIGRATABLE_CLASS === MIGRATABLE);
 {
-  // The kit installs testnet-v1's HybridMigratableAccount, plus KNOWN_V2_CLASSES (empty until
-  // PR #19 pins testnet-v2.1's V2; this block then compares it with that manifest).
+  // The kit installs testnet-v1's HybridMigratableAccount, plus KNOWN_V2_CLASSES: testnet-v2.1's V2.
   // testnet-v2's V2 is deprecated (M1): listed in DEPRECATED_MIGRATABLE_CLASSES, in no allow list.
   const v2 = BigInt(JSON.parse(readFileSync(join(HERE, "../release/testnet-v2.json"), "utf8")).classes.HybridMigratableAccountV2.class_hash);
+  const v21 = BigInt(JSON.parse(readFileSync(join(HERE, "../release/testnet-v2.1.json"), "utf8")).classes.HybridMigratableAccountV2.class_hash);
   const keys = (o) => Object.keys(o).map((h) => BigInt(h));
+  check("the kit's KNOWN_V2_CLASSES is testnet-v2.1's HybridMigratableAccountV2",
+    keys(KNOWN_V2_CLASSES).length === 1 && keys(KNOWN_V2_CLASSES)[0] === v21, Object.keys(KNOWN_V2_CLASSES).join(", "));
   check("the kit's KNOWN_MIGRATABLE_CLASSES are testnet-v1's HybridMigratableAccount and KNOWN_V2_CLASSES",
     keys(KNOWN_MIGRATABLE_CLASSES).length === 1 + keys(KNOWN_V2_CLASSES).length && keys(KNOWN_MIGRATABLE_CLASSES).includes(BigInt(MIGRATABLE_CLASS)) &&
     keys(KNOWN_V2_CLASSES).every((h) => keys(KNOWN_MIGRATABLE_CLASSES).includes(h)), Object.keys(KNOWN_MIGRATABLE_CLASSES).join(", "));

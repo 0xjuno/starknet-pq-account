@@ -312,7 +312,7 @@ test("migratable class: only the pinned HybridMigratableAccount is installed", a
   assert.deepEqual(calls.map((c) => [c.entrypoint, c.calldata[0]]), [["upgrade", MIGRATABLE], ["migrate", keysForTest().ecdsaPublicKey]]);
   // testnet-v2's V2 is deprecated (no check on upgrade): refused by default and in a caller's own list.
   const OLD_V2 = "0x7c7c9de03f30291427331176d5e64922c6f457c0ebf86ce09555f485091b154";
-  assert.deepEqual(Object.keys(KNOWN_MIGRATABLE_CLASSES), [MIGRATABLE]);
+  assert.deepEqual(Object.keys(KNOWN_MIGRATABLE_CLASSES), [MIGRATABLE, ...Object.keys(KNOWN_V2_CLASSES)]);
   assert.throws(() => migrationCalls(info, keysForTest(), { ...PINNED, migratableClass: OLD_V2, setupClass: "0x0" }), /is deprecated and refused in any list/);
   assert.throws(() => migrationCalls(info, keysForTest(), { ...PINNED, migratableClass: OLD_V2, setupClass: "0x0", allowedMigratableClasses: { [OLD_V2]: "listed anyway" } }), /is deprecated and refused in any list/);
   for (const other of ["0x1", "0x4b067679dbb29516dd79fba49ba1f1b2bc3973b33c74881ff56098d19e27a78", "not a hash", undefined]) {
@@ -394,9 +394,12 @@ test("executeMigration: only the starknet.js Account class itself (no WalletAcco
   assert.equal(wallet.sent.length + sub.sent.length + overridden.sent.length, 0);
 });
 
-// upgradeTo in setPqKeyCalls and pqOnlyCalls: only a KNOWN_V2_CLASSES build, and none until PR #19.
-test("upgradeTo: setPqKeyCalls and pqOnlyCalls install only a KNOWN_V2_CLASSES build (none yet), never the deprecated V2", () => {
-  assert.deepEqual(Object.keys(KNOWN_V2_CLASSES), []);
+// upgradeTo in setPqKeyCalls and pqOnlyCalls: only a KNOWN_V2_CLASSES build (testnet-v2.1's V2).
+test("upgradeTo: setPqKeyCalls and pqOnlyCalls install only a KNOWN_V2_CLASSES build, never the deprecated V2", () => {
+  const V21 = "0x39b39bcde75ac1c1b1adae4dff8ce400bc6e27795b8919c0eea200cf74b9fbc";
+  assert.deepEqual(Object.keys(KNOWN_V2_CLASSES), [V21]);
+  assert.deepEqual(setPqKeyCalls(ADDRESS, keysForTest(), keysForTest(), { verifierClass: BASELINE, upgradeTo: V21 }).map((c) => c.entrypoint), ["upgrade", "set_pq_key"]);
+  assert.equal(setPqKeyCalls(ADDRESS, keysForTest(), keysForTest(), { verifierClass: BASELINE, upgradeTo: V21 })[0].calldata[0], V21);
   const OLD_V2 = "0x7c7c9de03f30291427331176d5e64922c6f457c0ebf86ce09555f485091b154";
   const k = keysForTest();
   const [PQ512] = Object.keys(PQ_ONLY_VERIFIERS);

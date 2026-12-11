@@ -113,10 +113,10 @@ browser.
   outside `KNOWN_MIGRATABLE_CLASSES`; `upgradeTo` in `setPqKeyCalls` and `pqOnlyCalls` takes only
   `KNOWN_V2_CLASSES`. The verifier runs in the account's storage and decides which signatures
   pass: install only classes you have reviewed.
-- **V2 refused for now.** The testnet-v2 `HybridMigratableAccountV2` (`0x7c7c9de0…b154`) is
+- **V2 is testnet-v2.1 only.** The testnet-v2 `HybridMigratableAccountV2` (`0x7c7c9de0…b154`) is
   deprecated: it has no check on its own `upgrade`, so the kit refuses it in any list
-  (`DEPRECATED_MIGRATABLE_CLASSES`). Its replacement, testnet-v2.1, is added with PR #19; until
-  then `KNOWN_V2_CLASSES` is empty and the kit refuses every V2 migration and `upgradeTo`. The
+  (`DEPRECATED_MIGRATABLE_CLASSES`). `KNOWN_V2_CLASSES` holds its replacement, testnet-v2.1
+  (`0x39b39bcd…9fbc`), whose `upgrade` installs only classes with the upgrade guard mark. The
   default migration (`HybridMigratableAccount`, testnet-v1) is not affected.
 - **Allow lists.** The defaults are the pinned lists above. A list you pass
   (`allowedVerifiers`, `allowedMigratableClasses`, `allowedUpgradeClasses`) replaces that check

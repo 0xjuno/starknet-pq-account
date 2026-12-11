@@ -49,7 +49,10 @@ const VOYAGER = "https://sepolia.voyager.online";
 const CLASSES = ["HybridMigratableAccountV2", ...(T.setup ? [T.setup] : []), T.verifier];
 const artifact = (name, kind) => json.parse(readFileSync(`${TARGET}/pq_hybrid_${name}.${kind}.json`, "utf8"));
 const H = Object.fromEntries(CLASSES.map((c) => [c, num.toHex(hash.computeContractClassHash(artifact(c, "contract_class")))]));
-const V2 = H.HybridMigratableAccountV2, VERIFIER = H[T.verifier], SETUP = T.setup ? H[T.setup] : "0x0";
+// V2 is testnet-v2.1's (testnet-v2's build is deprecated); the local build must match it.
+const V2 = JSON.parse(readFileSync(resolve(import.meta.dirname, "../release/testnet-v2.1.json"), "utf8")).classes.HybridMigratableAccountV2.class_hash;
+if (BigInt(V2) !== BigInt(H.HybridMigratableAccountV2)) throw new Error(`contracts/target builds V2 ${H.HybridMigratableAccountV2}, not testnet-v2.1's ${V2}: rebuild with scarb 2.22.0`);
+const VERIFIER = H[T.verifier], SETUP = T.setup ? H[T.setup] : "0x0";
 const TARGET_ALLOWED = { [VERIFIER]: T.verifier, ...(T.setup && { [SETUP]: T.setup }) };
 const FALCON_VERIFIER = verifierClass("shake-pf-small-v1");
 const MOVE_L2_MAX = T.moveL2, MOVE_DATA_MAX = T.moveData;

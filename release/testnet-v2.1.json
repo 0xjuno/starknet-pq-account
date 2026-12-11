@@ -25,19 +25,19 @@
   "classes": {
     "HybridMigratableAccountV2": {
       "role": "account",
-      "class_hash": "0x2f7e84e3c49e9784ba101f8c4af2b5b3a89b25842b19de008ac2114c1e7a40b",
-      "compiled_class_hash": "0x596638420da7af17db9e36c2b7c3c9e3385451c1499f3b58d9932f9f344d74",
-      "sierra_sha256": "776e1af6d95cb39bb41c233d0d34d990b421246a204936900da4ae131177ab9e",
-      "casm_sha256": "901408995019b308779b83b534cc0e04fdab8288c48371bab106218f7f30bccf",
+      "class_hash": "0x39b39bcde75ac1c1b1adae4dff8ce400bc6e27795b8919c0eea200cf74b9fbc",
+      "compiled_class_hash": "0x7f5844d11d2e4603f84a73338df32efbc17b809c2281adeeea2eac1a0bd97f2",
+      "sierra_sha256": "e08584e7e3d63f62f64ce28f2c4996cabfe17d5312c6863dbf633a82c36aff49",
+      "casm_sha256": "e3ac0dcb84a23bd5af4c21f8fd83e5e5de18bb3d069a5f3ce7e582d3dace5d07",
       "declarable": true,
       "declare_tx": null
     },
     "HybridDormantAccount": {
       "role": "account",
-      "class_hash": "0x6e387424d8bff452161e999926c05f2cc3a1e7b4d90ddc3564d5b6893ff9c0c",
-      "compiled_class_hash": "0x7c9970e66c1c6aac8f6a5db8428969e37dd571dacaace485002c096773618dc",
-      "sierra_sha256": "89a2e1c0db7b923fa641f4b7a84fae00b1e4ae5cf2b3c298c6746b16e749be61",
-      "casm_sha256": "2fdd8fe0482fd131e2e1d9ecca3fb78e5346ba3cca8699554a0b4d4f40c81c0e",
+      "class_hash": "0x53b2c208043c3b94c7f4092920189e27f36eaa916a951285cd5d5584201d4e8",
+      "compiled_class_hash": "0x4bc1057875f38e85ea31da8df51f8bc1dc77321a3b177a514caa333c5a04973",
+      "sierra_sha256": "386623b87963e0d1446ff76080e8f17eccaa21fed4ea080bcbaf26cb63e2a9b9",
+      "casm_sha256": "ab038071557f9f02015419578c7934c9428ae8fac9f73020d6155346c3524222",
       "declarable": true,
       "declare_tx": null
     },
