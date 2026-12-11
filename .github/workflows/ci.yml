@@ -1,5 +1,6 @@
 # Job names here are the required checks in scripts/merge.mjs (REQUIRED_CHECKS) and in the branch
-# protection rule: contracts, falcon-differential, pf04-budgets, recovery, secrets, lint.
+# protection rule: contracts, falcon-differential, pf04-budgets, recovery, secrets, lint,
+# release-manifest, falcon1024-differential, mldsa44-differential, pf14-budgets, pf13-budgets.
 # The same checks locally: CONTRIBUTING.md.
 name: tests
 
