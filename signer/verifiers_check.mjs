@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { verifierLabel } from "./page_verifier.mjs";
-import { KNOWN_VERIFIERS } from "./pq_account_kit.mjs";
+import { KNOWN_MIGRATABLE_CLASSES, KNOWN_VERIFIERS } from "./pq_account_kit.mjs";
 import { ALLOWED_VERIFIERS, MIGRATABLE_CLASS, RELEASE, pinnedVerifier, selectedVerifier, verifierClass } from "./verifiers.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -40,6 +40,15 @@ check("a pinned hash maps to its id", pinnedVerifier("0x" + SMALL.slice(2).toUpp
 check("ALLOWED_VERIFIERS holds both SHAKE verifiers, not Poseidon",
   ALLOWED_VERIFIERS.length === 2 && ALLOWED_VERIFIERS.includes(SMALL) && ALLOWED_VERIFIERS.includes(BASELINE) && !ALLOWED_VERIFIERS.includes(POSEIDON));
 check("MIGRATABLE_CLASS is pinned", MIGRATABLE_CLASS === MIGRATABLE);
+{
+  // The kit installs only the migratable classes the manifests pin: testnet-v1's
+  // HybridMigratableAccount and testnet-v2's HybridMigratableAccountV2.
+  const v2 = JSON.parse(readFileSync(join(HERE, "../release/testnet-v2.json"), "utf8")).classes.HybridMigratableAccountV2.class_hash;
+  const kit = Object.keys(KNOWN_MIGRATABLE_CLASSES).map((h) => BigInt(h)).sort((a, b) => (a < b ? -1 : 1));
+  const pinned = [BigInt(MIGRATABLE_CLASS), BigInt(v2)].sort((a, b) => (a < b ? -1 : 1));
+  check("the kit's KNOWN_MIGRATABLE_CLASSES equal the manifests' migratable classes (v1 and V2)",
+    kit.length === pinned.length && kit.every((h, i) => h === pinned[i]), Object.keys(KNOWN_MIGRATABLE_CLASSES).join(", "));
+}
 check("selectedVerifier: PQ_VERIFIER picks the id", selectedVerifier({ PQ_VERIFIER: "shake-baseline" }).classHash === BASELINE);
 check("selectedVerifier: PQ_VERIFIER_CLASS must be pinned", selectedVerifier({ PQ_VERIFIER_CLASS: SMALL }).id === "shake-pf-small-v1");
 throws("selectedVerifier: an unpinned PQ_VERIFIER_CLASS is refused", () => selectedVerifier({ PQ_VERIFIER_CLASS: "0x1234" }), /not pinned/);
