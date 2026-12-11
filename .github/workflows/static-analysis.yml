@@ -29,8 +29,9 @@ jobs:
     env:
       # FuzzingLabs/sierra-analyzer master, 2025-04-22 (no release tags)
       SIERRA_ANALYZER_REV: ec19e6c79c9c79e2f5ce072455e6622bc06309d5
-      # It has no Cargo.lock; the stable Rust of its date, and dependencies that Rust can build
-      RUST_FOR_SIERRA_ANALYZER: "1.86.0"
+      # No Cargo.lock upstream. Rust 1.86 is too old for a dependency's current release; Rust 1.90
+      # rejects an ABI that another dependency declares. 1.88.0 sits between.
+      RUST_FOR_SIERRA_ANALYZER: "1.88.0"
       CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
       SCOPE: HybridMigratableAccount VerifierSwitchGuard HybridShakeAccount HybridPoseidonAccount HybridShakeVerifierPfSmall
     steps:
