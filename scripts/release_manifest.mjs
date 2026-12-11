@@ -6,7 +6,7 @@
 //   node scripts/release_manifest.mjs --chain      # read-only, Sepolia: classes declared, guard deployed
 //   node scripts/release_manifest.mjs --write [--commit]   # rebuild it from contracts/target/dev
 //
-// --release NAME picks the release (testnet-v1, the default, or testnet-v2); build each with the
+// --release NAME picks the release (testnet-v1, the default, testnet-v2 or testnet-v2.1); build each with the
 // toolchain its RELEASES entry records. --manifest PATH checks another copy. --write keeps the
 // recorded declare transactions, guard instance and source commit; --commit records the current
 // git HEAD instead.
@@ -109,7 +109,41 @@ const RELEASES = {
     },
     default_verifier: "ml-dsa-44",
   },
+  // testnet-v2.1: V2 and the dormant account with the upgrade guard (upgrade installs only classes
+  // that carry upgrade_guard_version). The verifiers and the setup are the testnet-v2 declarations,
+  // unchanged. V2 and the dormant account are not declared yet: declare_tx stays null until then,
+  // and --chain fails for them.
+  "testnet-v2.1": {
+    classes: {
+      HybridMigratableAccountV2: { role: "account", declarable: true },
+      HybridDormantAccount: { role: "account", declarable: true },
+      HybridMlDsa44Verifier: { role: "verifier", declarable: true },
+      MlDsa44KeySetup: { role: "setup", declarable: true },
+      HybridShakeVerifierFalcon1024: { role: "verifier", declarable: true },
+    },
+    declareTx: {}, // filled below from testnet-v2 (the verifiers and the setup are its declarations)
+    toolchain: {
+      scarb: "2.22.0", cairo: "2.22.0", sierra: "1.10.0", snforge: "0.64.1",
+      universal_sierra_compiler: "2.11.0-rc.1", starknet_js: "10.8.0", noble_post_quantum: "0.6.1",
+    },
+    patches: { "ml-dsa-44/": "vendor/provably-fast/ml-dsa-44", "falcon-1024/": "vendor/provably-fast/falcon-1024" },
+    note: "Experimental, unaudited, testnet only. Supersedes the testnet-v2 build of HybridMigratableAccountV2. Class hashes are Sepolia declarations once declare_tx is set.",
+    source: {
+      provably_fast_ml_dsa_44_bundle: "78c83599f57ecb28847ba3ebc4528598318129b8",
+      provably_fast_falcon_1024_bundle: "bf7fd8785a189164d638e7f7c11d261c9e864d56",
+    },
+    verifiers: {
+      "ml-dsa-44": { class: "HybridMlDsa44Verifier", scheme: "ml-dsa-44", setup: "MlDsa44KeySetup" },
+      "falcon-1024": { class: "HybridShakeVerifierFalcon1024", scheme: "falcon-1024" },
+    },
+    default_verifier: "ml-dsa-44",
+  },
 };
+// The classes testnet-v2.1 shares with testnet-v2 keep their declare transactions.
+for (const [name, tx] of Object.entries(RELEASES["testnet-v2"].declareTx)) {
+  const same = RELEASES["testnet-v2.1"].classes[name] && name !== "HybridMigratableAccountV2";
+  if (same) RELEASES["testnet-v2.1"].declareTx[name] = tx;
+}
 const REL = RELEASES[RELEASE];
 if (!REL) { console.error(`unknown release ${RELEASE}; known: ${Object.keys(RELEASES).join(", ")}`); process.exit(2); }
 const CLASSES = REL.classes;
@@ -172,6 +206,7 @@ function write() {
     default_verifier: REL.default_verifier,
     ...(REL.guard && { guard_instance: old.guard_instance ?? REL.guard }),
     ...(REL.legacy && { legacy_account_classes: old.legacy_account_classes ?? {} }),
+    ...(old.deprecated && { deprecated: old.deprecated }),
   };
   writeFileSync(MANIFEST, JSON.stringify(manifest, null, 2) + "\n");
   console.log(`wrote ${MANIFEST} (${Object.keys(classes).length} classes, source ${commit.slice(0, 7)})`);
@@ -181,7 +216,10 @@ function check() {
   const m = JSON.parse(readFileSync(MANIFEST, "utf8"));
   const bad = [];
   const line = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) bad.push(what); };
+  // A class marked deprecated in the manifest stays on record (it is declared and accounts may run
+  // it) but is no longer built from this commit: it is listed, not compared.
   for (const name of Object.keys(CLASSES)) {
+    if (m.deprecated?.[name]) { console.log(`--   ${name}: deprecated, not rebuilt (${m.deprecated[name]})`); continue; }
     const want = m.classes?.[name];
     if (!want) { line(false, `${name}: missing from the manifest`); continue; }
     const got = built(name);

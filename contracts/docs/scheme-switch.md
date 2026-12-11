@@ -82,10 +82,17 @@ sending (`signer/pq_account_kit.mjs`). `migrationCalls` takes `setupClass` when 
 - **The proof is not an authorization.** It prevents lock-out. Authority comes from the
   transaction's own hybrid signature, so an ECDSA-only transaction cannot call `set_pq_key`.
 - **Downgrades are possible.** An account can move to a weaker scheme by its own hybrid signature.
-- **`upgrade` is not checked**, as on the earlier class: the class it installs is trusted.
-  Do not upgrade an account with a Falcon-1024 or ML-DSA-44 key back to an earlier class: the
-  earlier class reads any key but a 29-felt one as unregistered and accepts an ECDSA-only migrate
-  again.
+- **`upgrade` installs only a class with the upgrade guard mark.** Right after the class is
+  replaced, the account calls itself: the new class must return `UPGRADE_GUARD_VERSION` (1) or
+  more from `upgrade_guard_version()` and `true` from `is_falcon_registered()`, or the upgrade
+  reverts. The mark is a promise the new class makes, not a proof: use only reviewed class hashes
+  from a release manifest. Earlier classes have no mark, so an account cannot move back to them.
+- **What a class with the mark promises** (the ABI the next class keeps):
+  `upgrade_guard_version() -> u32` returns 1 or more; `is_falcon_registered() -> bool` is true for
+  any PQ key the scheme verifiers use, not only a 29-felt one; and its own `upgrade` makes the same
+  two checks.
+- **Earlier build.** The `testnet-v2` build of V2 (`0x7c7c9de0…b154`) has no guard in `upgrade`.
+  Accounts that run it should upgrade to the `testnet-v2.1` class.
 - **Setup must fit one transaction.** A scheme whose setup exceeds the execution gas cap (ML-DSA-87
   at about 3.1B, external figure) cannot use `set_pq_key` as it is.
 - `rotate_falcon_public_key` no longer exists on V2. `rotationCalls` in the kit targets the

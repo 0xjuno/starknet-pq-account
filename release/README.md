@@ -121,6 +121,24 @@ Same limits as `testnet-v1`: experimental, unaudited, testnet only. The kit does
 manifest: `signer/verifiers.mjs` reads `testnet-v1` only, and the scheme table that would dispatch
 on `scheme` is PF-14 work.
 
+The `HybridMigratableAccountV2` build above is deprecated (`deprecated` in `testnet-v2.json`): its
+`upgrade` does not check the class it installs. `--check` lists it without rebuilding it.
+
+## Release `testnet-v2.1`: upgrade guard
+
+[`testnet-v2.1.json`](testnet-v2.1.json) pins `HybridMigratableAccountV2` and
+`HybridDormantAccount` with the upgrade guard: `upgrade` installs only a class that returns
+`UPGRADE_GUARD_VERSION` or more from `upgrade_guard_version()` and still reads the stored PQ key as
+registered ([`scheme-switch.md`](../contracts/docs/scheme-switch.md)). The two verifiers and the
+setup are the `testnet-v2` declarations, unchanged. The two accounts are not declared on Sepolia
+yet (`declare_tx` is null), so `--chain` fails for them until then.
+
+```sh
+(cd contracts && ASDF_SCARB_VERSION=2.22.0 scarb build)
+node scripts/release_manifest.mjs --check --release testnet-v2.1   # offline; also run by CI
+node scripts/release_manifest.mjs --chain --release testnet-v2.1   # read-only, after the declarations
+```
+
 ## Tagging
 
 After the PR is merged, the maintainer tags the merge commit:
