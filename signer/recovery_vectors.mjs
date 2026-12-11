@@ -13,6 +13,7 @@ const words = [];
 for (let i = 0; i < 64; i += 8) words.push("0x" + bytesToHex(seed.slice(i, i + 8)));
 const pq = deriveAccountKeys(MNEMONIC, 0, "pq").ecdsaPublicKey;
 const argent = deriveAccountKeys(MNEMONIC, 0, "argentx").ecdsaPublicKey;
+const pqMax = deriveAccountKeys(MNEMONIC, 2 ** 31 - 1, "pq").ecdsaPublicKey;
 const enc = (s) => new TextEncoder().encode(s);
 const hx = (b) => "0x" + bytesToHex(b);
 const bytesArr = (b) => `array![${Array.from(b).map((x) => "0x" + x.toString(16)).join(", ")}]`;
@@ -69,6 +70,18 @@ fn braavos_profile_matches_wallet_derivation() {
 #[test]
 fn argentx_profile_matches_wallet_derivation() {
     assert_eq!(account_stark_key('argentx', 0, seed().span()), ${argent});
+}
+
+// The account index is a BIP32 non-hardened step: 0 to 2^31 - 1, as in signer/pq_keys.mjs.
+#[test]
+fn largest_index_matches_wallet_derivation() {
+    assert_eq!(account_stark_key('pq', 0x7fffffff, seed().span()), ${pqMax});
+}
+
+#[test]
+#[should_panic(expected: ('index must be < 2^31',))]
+fn hardened_index_is_refused() {
+    account_stark_key('pq', 0x80000000, seed().span());
 }
 `;
 writeFileSync(`${OUT}/src/tests.cairo`, tests);

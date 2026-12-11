@@ -66,12 +66,14 @@ The step count matters because it sets the prover's memory. What brought it down
 
 ## Results
 
-- `scarb cairo-test`: 7 tests pass. SHA-256, SHA-512 and HMAC-SHA512 (RFC 4231 case 2) match
+- `scarb cairo-test`: 9 tests pass. SHA-256, SHA-512 and HMAC-SHA512 (RFC 4231 case 2) match
   their standard vectors, `2G` on secp256k1 matches, and for a public test mnemonic both
   profiles output exactly the key the wallet derivation in
-  [`../signer/pq_keys.mjs`](../signer/pq_keys.mjs) produces (vectors from
-  [`../signer/recovery_vectors.mjs`](../signer/recovery_vectors.mjs)).
-- `scarb execute --target bootloader`: 545,685 Cairo steps for the Braavos profile and 911,665
+  [`../signer/pq_keys.mjs`](../signer/pq_keys.mjs) produces, at index 0 and, for `pq`, at the
+  largest index 2^31 - 1 (vectors from
+  [`../signer/recovery_vectors.mjs`](../signer/recovery_vectors.mjs)). An index from 2^31 is
+  refused, as in `pq_keys.mjs`: the last path step is not hardened.
+- `scarb execute --target bootloader`: 546,270 Cairo steps for the Braavos profile and 912,249
   for Argent X (one extra BIP32 chain), down from 4,257,716 and 8,469,319 in the first version.
   The program output is the same as before for both profiles.
 - Proving: on a standard GitHub Actions runner (16 GB of memory), `scarb prove` makes a Stwo

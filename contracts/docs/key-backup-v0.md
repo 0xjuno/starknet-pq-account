@@ -13,7 +13,9 @@ lists "key management, recovery" as separate work that wallet teams still have t
 
 One BIP39 mnemonic (24 words recommended) restores both keys.
 
-1. `seed = BIP39(mnemonic, passphrase)` (PBKDF2-HMAC-SHA512, 2048 iterations, 64 bytes).
+1. `seed = BIP39(mnemonic, "")` (PBKDF2-HMAC-SHA512, 2048 iterations, 64 bytes). The BIP39
+   passphrase is empty: `signer/pq_keys.mjs` takes none. Words used with a passphrase give a
+   different seed, so a wallet that offers one gets keys outside this profile.
 2. Classical key (account index `i`):
    - BIP32 secp256k1 path `m/44'/9004'/0'/0/i`, then `grindKey` onto the STARK curve.
    - Argent X / Ready uses the same path from a different master seed, so its words give a
@@ -106,7 +108,8 @@ same key from a user's words is still unconfirmed.
 
 ## Open questions
 
-- Passphrase handling and per-account indices for multi-account wallets.
+- BIP39 passphrase support (v0 and v0.1 use an empty passphrase), and how multi-account wallets
+  choose account indices.
 - Whether wallets prefer a separate PQ mnemonic (independent failure domains) over one shared
   mnemonic (simpler recovery).
 - Verifier upgrades: the migratable account can point at a new verifier class without a new
