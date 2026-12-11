@@ -18,6 +18,9 @@ from the browser.
   challenge, integrated by [Ryan Williams](#credits), a hybrid transfer uses 29.6M L2 gas instead
   of 53.9M (-45%). The small verifier is optional: the default stays the OpenZeppelin baseline
   until a review covers the patch.
+- StarkWare's [post-quantum roadmap](https://quantum.starkware.co/roadmap?record=R11) (last
+  updated 2026-11-24) lists in-place migration of existing accounts (R11, "Demonstrated on
+  testnet") and cites this project's forum post and a Sepolia transaction as its sources.
 
 Start here: wallet teams, the [wallet integration guide](contracts/docs/wallet-integration.md);
 contract developers, [checking signatures from migrated accounts](contracts/docs/integration.md);
