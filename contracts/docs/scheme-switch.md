@@ -156,6 +156,6 @@ Falcon-512, Falcon-1024 and ML-DSA-44 (where the kit's proof and signature equal
 
 ## Size
 
-Scarb 2.18.0, audited libfunc list: 9,748 CASM felts, 4,564 Sierra felts, 593,775,360 declare L2
-gas by the PF-04 formula (10.2% of the 5.8e9 block cap). The earlier class is 8,866 and 4,124.
-Transaction gas has not been measured.
+testnet-v2.1 build (Scarb 2.22.0, audited libfunc list, CI 2026-12-11): 10,493 CASM felts, 4,817
+Sierra felts, 634,821,120 declare L2 gas by the PF-04 formula (10.9% of the 5.8e9 block cap). The
+budgets are in `bench/pf13/gas/budgets.json` and `bench/pf14/gas/budgets.json`.
