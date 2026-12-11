@@ -310,8 +310,11 @@ test("migratable class: only the pinned HybridMigratableAccount is installed", a
   const info = await OPENZEPPELIN_INFO(SEPOLIA);
   const calls = migrationCalls(info, keysForTest(), PINNED);
   assert.deepEqual(calls.map((c) => [c.entrypoint, c.calldata[0]]), [["upgrade", MIGRATABLE], ["migrate", keysForTest().ecdsaPublicKey]]);
-  const V2 = "0x7c7c9de03f30291427331176d5e64922c6f457c0ebf86ce09555f485091b154"; // release/testnet-v2.json
-  assert.equal(migrationCalls(info, keysForTest(), { ...PINNED, migratableClass: V2, setupClass: "0x0" })[0].calldata[0], V2);
+  // testnet-v2's V2 is deprecated (no check on upgrade): refused by default and in a caller's own list.
+  const OLD_V2 = "0x7c7c9de03f30291427331176d5e64922c6f457c0ebf86ce09555f485091b154";
+  assert.deepEqual(Object.keys(KNOWN_MIGRATABLE_CLASSES), [MIGRATABLE]);
+  assert.throws(() => migrationCalls(info, keysForTest(), { ...PINNED, migratableClass: OLD_V2, setupClass: "0x0" }), /is deprecated and refused in any list/);
+  assert.throws(() => migrationCalls(info, keysForTest(), { ...PINNED, migratableClass: OLD_V2, setupClass: "0x0", allowedMigratableClasses: { [OLD_V2]: "listed anyway" } }), /is deprecated and refused in any list/);
   for (const other of ["0x1", "0x4b067679dbb29516dd79fba49ba1f1b2bc3973b33c74881ff56098d19e27a78", "not a hash", undefined]) {
     assert.throws(() => migrationCalls(info, keysForTest(), { ...PINNED, migratableClass: other }), /is not in allowedMigratableClasses/);
   }
@@ -391,14 +394,17 @@ test("executeMigration: only the starknet.js Account class itself (no WalletAcco
   assert.equal(wallet.sent.length + sub.sent.length + overridden.sent.length, 0);
 });
 
-// upgradeTo in setPqKeyCalls and pqOnlyCalls: only a pinned V2 class.
-test("upgradeTo: setPqKeyCalls and pqOnlyCalls install only a KNOWN_V2_CLASSES build", () => {
-  const [V2] = Object.keys(KNOWN_V2_CLASSES);
-  assert.equal(V2, "0x7c7c9de03f30291427331176d5e64922c6f457c0ebf86ce09555f485091b154");
+// upgradeTo in setPqKeyCalls and pqOnlyCalls: only a KNOWN_V2_CLASSES build, and none until PR #19.
+test("upgradeTo: setPqKeyCalls and pqOnlyCalls install only a KNOWN_V2_CLASSES build (none yet), never the deprecated V2", () => {
+  assert.deepEqual(Object.keys(KNOWN_V2_CLASSES), []);
+  const OLD_V2 = "0x7c7c9de03f30291427331176d5e64922c6f457c0ebf86ce09555f485091b154";
   const k = keysForTest();
-  assert.equal(setPqKeyCalls(ADDRESS, k, k, { verifierClass: BASELINE, upgradeTo: V2 })[0].calldata[0], V2);
   const [PQ512] = Object.keys(PQ_ONLY_VERIFIERS);
-  assert.equal(pqOnlyCalls(ADDRESS, k, { verifierClass: PQ512, upgradeTo: V2, acceptUnreviewedVerifier: true })[0].calldata[0], V2);
+  for (const list of [undefined, { [OLD_V2]: "listed anyway" }]) {
+    assert.throws(() => setPqKeyCalls(ADDRESS, k, k, { verifierClass: BASELINE, upgradeTo: OLD_V2, allowedUpgradeClasses: list }), /upgradeTo class .* is deprecated and refused in any list/);
+    assert.throws(() => pqOnlyCalls(ADDRESS, k, { verifierClass: PQ512, upgradeTo: OLD_V2, acceptUnreviewedVerifier: true, allowedUpgradeClasses: list }), /upgradeTo class .* is deprecated and refused in any list/);
+  }
+  assert.equal(setPqKeyCalls(ADDRESS, k, k, { verifierClass: BASELINE })[0].entrypoint, "set_pq_key"); // no upgradeTo: no list needed
   for (const other of ["0xa2", MIGRATABLE, "not a hash", null]) {
     assert.throws(() => setPqKeyCalls(ADDRESS, k, k, { verifierClass: BASELINE, upgradeTo: other }), /upgradeTo class .* is not in allowedUpgradeClasses/);
     assert.throws(() => pqOnlyCalls(ADDRESS, k, { verifierClass: PQ512, upgradeTo: other, acceptUnreviewedVerifier: true }), /upgradeTo class .* is not in allowedUpgradeClasses/);

@@ -110,10 +110,14 @@ browser.
   working; ones that read the ECDSA key and verify it themselves do not. See [`integration.md`](integration.md).
 - **Verifier choice.** `migrationCalls` and `switchVerifier` refuse verifier classes outside the
   pinned list, and `migrationCalls` refuses a migratable class (the class `upgrade` installs)
-  other than the pinned `HybridMigratableAccount` and `HybridMigratableAccountV2`
-  (`KNOWN_MIGRATABLE_CLASSES`); `upgradeTo` in `setPqKeyCalls` and `pqOnlyCalls` takes only
+  outside `KNOWN_MIGRATABLE_CLASSES`; `upgradeTo` in `setPqKeyCalls` and `pqOnlyCalls` takes only
   `KNOWN_V2_CLASSES`. The verifier runs in the account's storage and decides which signatures
   pass: install only classes you have reviewed.
+- **V2 refused for now.** The testnet-v2 `HybridMigratableAccountV2` (`0x7c7c9de0…b154`) is
+  deprecated: it has no check on its own `upgrade`, so the kit refuses it in any list
+  (`DEPRECATED_MIGRATABLE_CLASSES`). Its replacement, testnet-v2.1, is added with PR #19; until
+  then `KNOWN_V2_CLASSES` is empty and the kit refuses every V2 migration and `upgradeTo`. The
+  default migration (`HybridMigratableAccount`, testnet-v1) is not affected.
 - **Allow lists.** The defaults are the pinned lists above. A list you pass
   (`allowedVerifiers`, `allowedMigratableClasses`, `allowedUpgradeClasses`) replaces that check
   entirely, so build it from hashes you reviewed, never from user input. `switchVerifier` has no

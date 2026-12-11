@@ -109,25 +109,36 @@ export const KNOWN_VERIFIERS = {
 };
 
 /**
+ * Migratable classes the kit refuses even when a caller lists them. testnet-v2's
+ * HybridMigratableAccountV2 has no check on its own `upgrade` (M1); PR #19 deprecates it and
+ * replaces it with testnet-v2.1. verifiers_check.mjs checks that testnet-v2's V2 is listed here
+ * and in no allow list.
+ */
+export const DEPRECATED_MIGRATABLE_CLASSES = {
+  "0x7c7c9de03f30291427331176d5e64922c6f457c0ebf86ce09555f485091b154": "HybridMigratableAccountV2 of release testnet-v2: no check on upgrade (M1), replaced by testnet-v2.1",
+};
+
+/**
  * HybridMigratableAccountV2 builds: a migration to V2 and the `upgradeTo` of setPqKeyCalls and
- * pqOnlyCalls may install these. V2 is the newer, experimental lane: release/README.md gives
- * testnet-v2 the same limits (experimental, unaudited, testnet only). Use V2 only for a change of
- * PQ scheme (ML-DSA-44, Falcon-1024); the default migration stays on testnet-v1.
- * Pinned by hand because the kit reads no files (it runs in wallets); verifiers_check.mjs fails
- * when this differs from release/testnet-v2.json. A new V2 release (planned in PR #19) changes
- * this entry and its manifest in the same PR.
+ * pqOnlyCalls may install these. V2 is the newer, experimental lane (release/README.md: same
+ * limits as testnet-v1, experimental, unaudited, testnet only); the default migration stays on
+ * testnet-v1. Empty for now, so the kit refuses V2 until PR #19 merges: that PR adds testnet-v2.1's
+ * HybridMigratableAccountV2 here (0x2f7e84e3c49e9784ba101f8c4af2b5b3a89b25842b19de008ac2114c1e7a40b,
+ * not yet declared on Sepolia), together with its manifest. Pinned by hand because the kit reads
+ * no files (it runs in wallets); verifiers_check.mjs compares it with the manifest then.
  */
 export const KNOWN_V2_CLASSES = {
-  "0x7c7c9de03f30291427331176d5e64922c6f457c0ebf86ce09555f485091b154": "HybridMigratableAccountV2 (release testnet-v2)",
+  // PR #19: testnet-v2.1 HybridMigratableAccountV2 goes here.
 };
 
 /**
  * The migratable account classes a migration may install: HybridMigratableAccount as pinned in
- * release/testnet-v1.json, and KNOWN_V2_CLASSES (verifiers_check.mjs keeps both equal to the
- * manifests). The class replaces the wallet's code and runs the registration proof check, so
+ * release/testnet-v1.json (verifiers_check.mjs keeps it equal to the manifest), and
+ * KNOWN_V2_CLASSES. The class replaces the wallet's code and runs the registration proof check, so
  * migrationCalls refuses any other class unless the caller passes its own
- * `allowedMigratableClasses`. Earlier builds that existing Sepolia accounts still run are listed in
- * testnet-v1's `legacy_account_classes`, not here: new migrations use these.
+ * `allowedMigratableClasses`, and refuses DEPRECATED_MIGRATABLE_CLASSES in any list. Earlier builds
+ * that existing Sepolia accounts still run are listed in testnet-v1's `legacy_account_classes`,
+ * not here: new migrations use these.
  */
 export const KNOWN_MIGRATABLE_CLASSES = {
   "0x5faf94f20ce4b58b22805b4199b889adb302904301890d3d723bea7b62a9f72": "HybridMigratableAccount (release testnet-v1)",
@@ -138,6 +149,8 @@ function assertAllowedMigratable(migratableClass, allowedMigratableClasses, list
   const allowed = Object.keys(allowedMigratableClasses ?? {}).map((h) => BigInt(h));
   let h = null;
   try { h = BigInt(migratableClass); } catch { /* refused below */ }
+  const deprecated = h === null ? undefined : Object.entries(DEPRECATED_MIGRATABLE_CLASSES).find(([d]) => BigInt(d) === h);
+  if (deprecated) throw new Error(`${what} ${String(migratableClass)} is deprecated and refused in any list: ${deprecated[1]}`);
   if (h === null || !allowed.includes(h)) {
     throw new Error(`${what} ${String(migratableClass)} is not in ${list}`);
   }
