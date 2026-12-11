@@ -8,15 +8,19 @@
 //
 // How a test is matched to an entry point, in contracts/src/tests*.cairo:
 //   1. Every top-level `fn` is one unit. A test (`#[test]`) also counts what the helpers it calls
-//      do, through any depth of helper calls in the test files.
+//      do, through any depth. A helper name is looked up in the test's own file first, then in the
+//      one other test file that defines it; a name defined in several other files counts them all.
 //   2. A call is `<dispatcher>.name(` where the dispatcher is written inline
 //      (`IMigratableDispatcher { .. }.migrate(`), bound by `let x = IMigratableDispatcher {` or
-//      returned by a helper declared `-> IMigratableDispatcher`; or `selector!("name")` in a Call
-//      that goes through `__execute__`.
-//   3. An entry point of a trait that several classes implement (IHybridAccount: `__validate__`,
-//      `__execute__`, `is_valid_signature`) is counted for a class only when the test also names
-//      that class (`HybridMigratableAccount::`, `HybridShakeAccount::`, ...).
-// A count of zero is reliable (no test calls it by name); a count above zero is an upper bound.
+//      returned by a helper declared `-> IMigratableDispatcher`; or `selector!("name")`, as in a
+//      Call that goes through `__execute__`.
+//   3. A dispatcher that only one scope class implements counts for it directly. A shared one
+//      (IHybridAccount: `__execute__`, `__validate__`, `is_valid_signature`, ...) and a selector
+//      count for a class only when the test also reaches that class: the migratable account when
+//      the test names `HybridMigratableAccount::`, a hybrid account class only when the test
+//      deploys it (`deploy_syscall(HybridShakeAccount::TEST_CLASS_HASH`).
+// A zero is exact (no test calls it this way). A count above zero is an upper bound: a test that
+// reaches two classes and calls a shared entry point counts for both.
 // No dependencies (Node 24).
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -24,24 +28,24 @@ import { fileURLToPath } from 'node:url'
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'contracts', 'src')
 
-/** Review scope: class token(s) a test must name, dispatcher types that reach the class directly,
- * and the entry points (ABI names) */
 const ACCOUNT_EP = ['__execute__', '__validate__', '__validate_declare__', 'is_valid_signature', 'supports_interface']
-const HYBRID_CLASSES = ['HybridShakeAccount', 'HybridPoseidonAccount', 'HybridShakeVerifierPfSmall',
-  'HybridShakeVerifierPfSmallKeyRead', 'HybridShakeVerifierPfCompact', 'HybridShakeVerifierPfRecord']
+const SHARED = ['IHybridAccountDispatcher', 'IHybridAccountSafeDispatcher']
+/** Review scope. `reach`: 'named' (the test names the class) or 'deployed' (the test deploys it) */
 export const SCOPE = [
-  { file: 'migratable.cairo', contract: 'HybridMigratableAccount', classes: ['HybridMigratableAccount'],
-    direct: ['IMigratableDispatcher', 'IMigratableSafeDispatcher'], shared: ['IHybridAccountDispatcher', 'IHybridAccountSafeDispatcher'],
+  { file: 'migratable.cairo', contract: 'HybridMigratableAccount', classes: ['HybridMigratableAccount'], reach: 'named',
+    direct: ['IMigratableDispatcher', 'IMigratableSafeDispatcher'],
     entries: [...ACCOUNT_EP, 'migrate', 'perform_upgrade', 'execute_after_upgrade', 'rotate_falcon_public_key',
       'rotate_ecdsa_public_key', 'set_verifier_class_hash', 'upgrade', 'get_ecdsa_public_key',
       'get_falcon_public_key', 'get_verifier_class_hash', 'is_falcon_registered'] },
-  { file: 'guard.cairo', contract: 'VerifierSwitchGuard', classes: ['VerifierSwitchGuard'],
-    direct: ['IVerifierSwitchGuardDispatcher', 'IVerifierSwitchGuardSafeDispatcher'], shared: [],
+  { file: 'guard.cairo', contract: 'VerifierSwitchGuard', classes: ['VerifierSwitchGuard'], reach: 'named',
+    direct: ['IVerifierSwitchGuardDispatcher', 'IVerifierSwitchGuardSafeDispatcher'],
     entries: ['assert_compatible'] },
-  { file: 'hybrid.cairo', contract: 'hybrid accounts and verifiers', classes: HYBRID_CLASSES,
-    direct: ['IHybridVerifierDispatcher', 'IHybridPublicKeysDispatcher', 'IHybridDeployableDispatcher'],
-    shared: ['IHybridAccountDispatcher', 'IHybridAccountSafeDispatcher'],
+  { file: 'hybrid.cairo', contract: 'HybridShakeAccount, HybridPoseidonAccount (deployed as accounts)',
+    classes: ['HybridShakeAccount', 'HybridPoseidonAccount'], reach: 'deployed',
+    direct: ['IHybridPublicKeysDispatcher', 'IHybridDeployableDispatcher'],
     entries: [...ACCOUNT_EP, '__validate_deploy__', 'get_ecdsa_public_key', 'get_falcon_public_key'] },
+  { file: 'hybrid.cairo', contract: 'verifier classes (library-called)', classes: [], reach: 'named',
+    direct: ['IHybridVerifierDispatcher'], entries: ['is_valid_signature'] },
 ]
 
 /** Splits a Cairo file into top-level units: { name, isTest, body } */
@@ -67,14 +71,12 @@ export function units(text) {
   return out
 }
 
-const DISPATCH = /\b(I[A-Za-z0-9]*Dispatcher)\b/g
-
-/** Direct facts of one unit: calls [{type|null, name}], helper names it calls, class tokens */
+/** Direct facts of one unit: calls [{type|null, name}], helper names, named and deployed classes */
 export function facts(body, returns) {
   const calls = []
   const vars = new Map()
   for (const m of body.matchAll(/let\s+(?:mut\s+)?([a-z_][A-Za-z0-9_]*)(?:\s*:\s*(I[A-Za-z0-9]*Dispatcher))?\s*=\s*(?:(I[A-Za-z0-9]*Dispatcher)\s*\{|([a-z_][A-Za-z0-9_]*)\s*\()/g)) {
-    const type = m[2] ?? m[3] ?? returns.get(m[4])
+    const type = m[2] ?? m[3] ?? returns(m[4])
     if (type) vars.set(m[1], type)
   }
   for (const m of body.matchAll(/(I[A-Za-z0-9]*Dispatcher)\s*\{[^{}]*\}\s*\.\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) calls.push({ type: m[1], name: m[2] })
@@ -82,58 +84,64 @@ export function facts(body, returns) {
     if (vars.has(m[1])) calls.push({ type: vars.get(m[1]), name: m[2] })
   }
   for (const m of body.matchAll(/\b([a-z_][A-Za-z0-9_]*)\s*\(\s*[^;]*?\)\s*\.\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) {
-    if (returns.has(m[1])) calls.push({ type: returns.get(m[1]), name: m[2] })
+    const t = returns(m[1])
+    if (t) calls.push({ type: t, name: m[2] })
   }
   for (const m of body.matchAll(/selector!\(\s*"([A-Za-z0-9_]+)"\s*\)/g)) calls.push({ type: null, name: m[1] })
   const helpers = new Set([...body.matchAll(/\b([a-z_][A-Za-z0-9_]*)\s*\(/g)].map((m) => m[1]))
-  const classes = new Set([...body.matchAll(/\b([A-Z][A-Za-z0-9]*)::/g)].map((m) => m[1]))
-  return { calls, helpers, classes }
+  const named = new Set([...body.matchAll(/\b([A-Z][A-Za-z0-9]*)::/g)].map((m) => m[1]))
+  const deployed = new Set([...body.matchAll(/deploy_syscall\(\s*([A-Z][A-Za-z0-9]*)::TEST_CLASS_HASH/g)].map((m) => m[1]))
+  return { calls, helpers, named, deployed }
 }
 
 export function build(src = SRC) {
   const files = readdirSync(src).filter((f) => /^tests.*\.cairo$/.test(f)).sort()
-  const all = files.flatMap((f) => units(readFileSync(join(src, f), 'utf8')).map((u) => ({ ...u, file: f })))
-  const returns = new Map()
+  const all = files.flatMap((f) => units(readFileSync(join(src, f), 'utf8')).map((u) => ({ ...u, file: f, key: `${f}::${u.name}` })))
+  const defs = new Map() // name -> [unit]
+  for (const u of all) defs.set(u.name, [...(defs.get(u.name) ?? []), u])
+  /** The units a call to `name` from `file` resolves to (rule 1) */
+  const lookup = (name, file) => {
+    const d = defs.get(name) ?? []
+    const same = d.filter((u) => u.file === file)
+    return same.length ? same : d
+  }
+  const retType = new Map()
   for (const u of all) {
     const r = /->\s*(I[A-Za-z0-9]*Dispatcher)\b/.exec(u.body.split('{')[0])
-    if (r) returns.set(u.name, r[1])
+    if (r) retType.set(u.key, r[1])
   }
-  const byName = new Map()
+  const byKey = new Map()
   for (const u of all) {
-    const f = facts(u.body, returns)
-    const prev = byName.get(u.name)
-    if (prev) {
-      prev.calls.push(...f.calls)
-      f.helpers.forEach((h) => prev.helpers.add(h))
-      f.classes.forEach((c) => prev.classes.add(c))
-    } else byName.set(u.name, f)
+    const returns = (name) => (name ? lookup(name, u.file).map((x) => retType.get(x.key)).find(Boolean) : undefined)
+    byKey.set(u.key, { unit: u, ...facts(u.body, returns) })
   }
-  // Transitive closure over helpers defined in the test files
   const memo = new Map()
-  const closure = (name, seen = new Set()) => {
-    if (memo.has(name)) return memo.get(name)
-    const f = byName.get(name)
-    const acc = { calls: [...f.calls], classes: new Set(f.classes) }
-    seen.add(name)
+  const closure = (key, seen = new Set()) => {
+    if (memo.has(key)) return memo.get(key)
+    const f = byKey.get(key)
+    const acc = { calls: [...f.calls], named: new Set(f.named), deployed: new Set(f.deployed) }
+    seen.add(key)
     for (const h of f.helpers) {
-      if (h === name || seen.has(h) || !byName.has(h)) continue
-      const c = closure(h, seen)
-      acc.calls.push(...c.calls)
-      c.classes.forEach((x) => acc.classes.add(x))
+      for (const u of lookup(h, f.unit.file)) {
+        if (seen.has(u.key)) continue
+        const c = closure(u.key, seen)
+        acc.calls.push(...c.calls)
+        c.named.forEach((x) => acc.named.add(x))
+        c.deployed.forEach((x) => acc.deployed.add(x))
+      }
     }
-    memo.set(name, acc)
+    memo.set(key, acc)
     return acc
   }
-  const tests = all.filter((u) => u.isTest).map((u) => ({ name: u.name, file: u.file, ...closure(u.name) }))
+  const tests = all.filter((u) => u.isTest).map((u) => ({ name: u.name, file: u.file, ...closure(u.key) }))
   const rows = []
   for (const s of SCOPE) {
     for (const ep of s.entries) {
       const hit = tests.filter((t) => {
-        const names = s.classes.some((c) => t.classes.has(c))
+        const reached = s.classes.some((c) => (s.reach === 'deployed' ? t.deployed : t.named).has(c))
         return t.calls.some((c) => c.name === ep && (
           (c.type && s.direct.includes(c.type)) ||
-          (c.type && s.shared.includes(c.type) && names) ||
-          (c.type === null && names)))
+          ((c.type === null || SHARED.includes(c.type)) && reached)))
       })
       rows.push({ file: s.file, contract: s.contract, entry: ep, tests: hit.length,
         examples: hit.slice(0, 3).map((t) => `${t.file.replace('.cairo', '')}::${t.name}`) })
@@ -146,9 +154,9 @@ function main() {
   const r = build()
   if (process.argv.includes('--json')) return console.log(JSON.stringify(r, null, 1))
   console.log(`Tests read: ${r.tests}\n`)
-  console.log('| File | Entry point | Tests that call it | Examples |')
-  console.log('| --- | --- | ---: | --- |')
-  for (const x of r.rows) console.log(`| \`${x.file}\` | \`${x.entry}\` | ${x.tests} | ${x.examples.map((e) => `\`${e}\``).join(', ')} |`)
+  console.log('| File | Class | Entry point | Tests that call it | Examples |')
+  console.log('| --- | --- | --- | ---: | --- |')
+  for (const x of r.rows) console.log(`| \`${x.file}\` | ${x.contract} | \`${x.entry}\` | ${x.tests} | ${x.examples.map((e) => `\`${e}\``).join(', ')} |`)
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main()

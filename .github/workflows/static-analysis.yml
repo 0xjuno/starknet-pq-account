@@ -1,6 +1,7 @@
 # Static analysis of the review scope, for the review preparation in contracts/docs/audit-prep.md.
 # Not a required check (scripts/merge.mjs REQUIRED_CHECKS), but a red job still stops merge.mjs.
 #   - scarb lint on the library code fails the job on any warning: the review scope has none today.
+#     So does the build (mainnet libfunc allow list, contracts/Scarb.toml).
 #   - scarb lint on the tests and semgrep on the wallet kit only report: their output is triaged by
 #     hand in audit-prep.md, and logs are kept as the run's artifact.
 #   - The artifact digests of both release toolchains' builds, for the scope freeze (SECURITY.md).
@@ -36,11 +37,9 @@ jobs:
         with:
           scarb-version: ${{ matrix.scarb }}
       - name: scarb lint, library code (fails on a warning)
-        if: matrix.scarb == '2.22.0'
         working-directory: contracts
         run: scarb lint --deny-warnings 2>&1 | grep -v "unknown manifest field" | tee ../lint-lib.log; test "${PIPESTATUS[0]}" -eq 0
       - name: scarb lint, tests (report only)
-        if: matrix.scarb == '2.22.0'
         working-directory: contracts
         run: scarb lint --test 2>&1 | grep -v "unknown manifest field" > ../lint-tests.log || true; grep -c "^warn" ../lint-tests.log || true
       - name: Build
@@ -48,6 +47,7 @@ jobs:
         run: scarb build
       - name: Artifact digests of the analyzed classes (audit-prep.md, section 3)
         run: |
+          set -o pipefail
           for c in HybridMigratableAccount VerifierSwitchGuard HybridShakeAccount HybridPoseidonAccount HybridShakeVerifierPfSmall HybridShakeVerifierPfCompact HybridShakeVerifierPfRecord; do
             sha256sum "contracts/target/dev/pq_hybrid_${c}.contract_class.json" "contracts/target/dev/pq_hybrid_${c}.compiled_contract_class.json"
           done | tee digests.txt

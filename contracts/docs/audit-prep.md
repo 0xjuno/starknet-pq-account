@@ -2,7 +2,8 @@
 
 What a reviewer of the scope in [`SECURITY.md`](../../SECURITY.md#scope-proposed-for-an-independent-review)
 gets before the review starts, measured on 2026-12-12 at `main` `e1ec601`. The code is
-experimental, has not been reviewed by an outside firm, and runs on Starknet Sepolia only.
+experimental, not yet audited, and runs on Starknet Sepolia only. Nothing here is a finding that
+the code is free of issues: it lists what was checked, with what, and what could not be checked.
 
 - [1. Static analysis](#1-static-analysis): the tools that could run, what they found and how each
   result was classified
@@ -16,16 +17,17 @@ experimental, has not been reviewed by an outside firm, and runs on Starknet Sep
 
 | Tool | Version | Ran on | Result |
 | --- | --- | --- | --- |
-| `scarb lint` (cairo-lint shipped with Scarb) | Scarb 2.22.0 | `contracts/` library code | 0 warnings |
-| `scarb lint --test` | Scarb 2.22.0 | `contracts/` tests | 46 warnings, all in test files |
-| Mainnet libfunc allow list (`allowed-libfuncs-deny`, list `audited`) | Scarb 2.18.0 and 2.22.0 | every contract class | both builds pass (the build fails otherwise) |
+| `scarb lint` (cairo-lint shipped with Scarb) | Scarb 2.18.0 and 2.22.0 | `contracts/` library code | 0 warnings with both |
+| `scarb lint --test` | Scarb 2.18.0 and 2.22.0 | `contracts/` tests | 45 warnings (2.18.0), 46 (2.22.0), all in test files |
+| Mainnet libfunc allow list (`allowed-libfuncs-deny`; `audited` is the name of Starknet's allowed libfunc list in Scarb) | Scarb 2.18.0 and 2.22.0 | every contract class | both builds pass (the build fails otherwise) |
 | [Caracal](https://github.com/crytic/caracal) | 0.2.3 (2024-01-25, latest release) | Scarb 2.18.0 and 2.22.0 builds | could not run: panics on the Sierra type `Const` (14 panics per run) |
-| [sierra-analyzer](https://github.com/FuzzingLabs/sierra-analyzer) | commit `ec19e6c` (2025-04-22, no releases) | scope classes, Scarb 2.18.0 and 2.22.0 builds, in CI | could not run: built with Rust 1.88.0, then its Sierra text parser (cairo-lang 2.8) rejects every class of both builds |
+| [sierra-analyzer](https://github.com/FuzzingLabs/sierra-analyzer) | commit `ec19e6c` (2025-04-22, no releases) | scope classes, Scarb 2.18.0 and 2.22.0 builds, in CI on this pull request's branch (then removed from the workflow) | could not run: built with Rust 1.88.0, then its Sierra text parser (cairo-lang 2.8) rejects every class of both builds |
 | [semgrep](https://semgrep.dev) `p/javascript`, `p/nodejs` | 1.186.0 | `signer/pq_account_kit.mjs`, `signer/pq_keys.mjs`, in CI | 0 results, 0 errors, both files scanned |
 
 The workflow [`static-analysis.yml`](../../.github/workflows/static-analysis.yml) runs the lint and
-semgrep rows on every pull request that touches `contracts/`, `vendor/` or the two kit files. The library
-lint fails the job on any warning; the others only report, and their logs are kept as the run's
+semgrep rows, for both toolchains, on every pull request that touches `contracts/`, `vendor/` or
+the two kit files, and on demand (`workflow_dispatch`). A failed build or a library lint warning
+fails the job; the test lint and semgrep only report, and their logs are kept as the run's
 artifact.
 
 ### Classification
@@ -33,8 +35,8 @@ artifact.
 | Class | Count | What |
 | --- | ---: | --- |
 | Real issue in the scope | 0 | |
-| False positive | 1 | `tests_pf.cairo:275`, "Unnecessary assert on a const value" on `assert!(Record::verify(..))`: the assert is the test's check, and the three identical lines next to it for the other verifiers are not flagged |
-| Out of scope | 45 | "Redundant conversion" on `TEST_CLASS_HASH.try_into()` in six test files (`tests_guard` 11, `tests_scheme` 12, `tests_pf` 8, `tests_invariants` 7, `tests_migration` 4, `tests_wallets` 3): test code style, no effect on a class |
+| False positive | 1 (2.22.0 only) | `tests_pf.cairo:275`, "Unnecessary assert on a const value" on `assert!(Record::verify(..))`: the assert is the test's check, and the three identical lines next to it for the other verifiers are not flagged |
+| Out of scope | 45 (both toolchains) | "Redundant conversion" on `TEST_CLASS_HASH.try_into()` in six test files (`tests_guard` 11, `tests_scheme` 12, `tests_pf` 8, `tests_invariants` 7, `tests_migration` 4, `tests_wallets` 3): test code style, no effect on a class |
 | Not run | 2 tools | Caracal 0.2.3 reads Sierra with the Cairo 2.5.0 compiler libraries, which predate the `Const` type that the Scarb 2.18.0 and 2.22.0 builds use. sierra-analyzer at `ec19e6c` (cairo-lang 2.8) prints each program as Sierra text and fails to parse it back (`Error parsing Sierra code`, an unexpected token in the type declarations) |
 
 ### What static analysis does not cover here
@@ -42,8 +44,9 @@ artifact.
 The account runs its verifier by a library call into a class read from storage. The analyzers
 above can at most flag that call; none follows it into the verifier class, which is chosen at run
 time. The checks on that path are tests: the invariants in
-[`invariants.md`](invariants.md) (INV-7 covers the verifier switch and the guard) and
-threats T10, T11 and T16 in [`threat-model.md`](threat-model.md).
+[`invariants.md`](invariants.md) (INV-7 covers the verifier switch and the guard) and threats T10
+and T11 in [`threat-model.md`](threat-model.md). T16 (a dapp asking the owner to sign a switch to a
+hostile class) is open there: the contract cannot tell, and the wallet has to.
 
 ## 2. Test coverage
 
@@ -57,48 +60,58 @@ Foundry (`snforge`) traces; its README lists Cairo Test as not integrated. Movin
 
 Instead, [`scripts/entrypoint_map.mjs`](../../scripts/entrypoint_map.mjs) reads the test sources
 and lists, for every public entry point in the scope, the tests that call it (directly, through a
-helper, or by selector through `__execute__`). A zero is exact; a count above zero is an upper
-bound, since a test that names two classes counts for both.
+helper, or by selector, as through `__execute__`). An entry point that several classes share
+(`__validate__`, `is_valid_signature`, ...) counts for the migratable account when the test names
+`HybridMigratableAccount`, and for the hybrid account classes only when the test deploys one. A
+zero is exact. A count above zero is an upper bound: a test that only names the migratable class,
+for example as an upgrade target that is refused (`tests_dormant`), still counts for it.
 
-| File | Entry point | Tests that call it | Examples |
-| --- | --- | ---: | --- |
-| `migratable.cairo` | `__execute__` | 65 | `tests_dormant::active_account_cannot_upgrade_to_an_earlier_class`, `tests_guard::compatible_candidate_is_installed_and_then_validates`, `tests_guard::switching_back_to_the_baseline_works` |
-| `migratable.cairo` | `__validate__` | 69 | `tests_dormant::active_account_cannot_upgrade_to_an_earlier_class`, `tests_guard::compatible_candidate_is_installed_and_then_validates`, `tests_guard::switching_back_to_the_baseline_works` |
-| `migratable.cairo` | `__validate_declare__` | 4 | `tests_invariants::declares_need_both_signatures`, `tests_invariants::declare_before_registration_is_rejected`, `tests_pf::each_verifier_validates_a_declare` |
-| `migratable.cairo` | `is_valid_signature` | 88 | `tests_consumer::consumer_accepts_hybrid_signature_from_migrated_account`, `tests_consumer::consumer_rejects_ecdsa_only_from_migrated_account`, `tests_consumer::checking_the_ecdsa_key_yourself_accepts_what_the_account_rejects` |
-| `migratable.cairo` | `supports_interface` | 0 |  |
-| `migratable.cairo` | `migrate` | 124 | `tests_consumer::consumer_accepts_hybrid_signature_from_migrated_account`, `tests_consumer::consumer_rejects_ecdsa_only_from_migrated_account`, `tests_consumer::consumer_counts_repeated_checks` |
-| `migratable.cairo` | `perform_upgrade` | 3 | `tests_invariants::bootstrap_accepts_only_one_self_call_to_migrate`, `tests_invariants::only_the_account_itself_can_change_keys_verifier_or_class`, `tests_wallets::perform_upgrade_after_migration_reverts` |
-| `migratable.cairo` | `execute_after_upgrade` | 3 | `tests_invariants::bootstrap_accepts_only_one_self_call_to_migrate`, `tests_invariants::only_the_account_itself_can_change_keys_verifier_or_class`, `tests_wallets::execute_after_upgrade_after_migration_reverts` |
-| `migratable.cairo` | `rotate_falcon_public_key` | 10 | `tests_invariants::bootstrap_accepts_only_one_self_call_to_migrate`, `tests_invariants::registration_and_rotation_reject_malformed_keys_and_verifier`, `tests_invariants::rotate_falcon_key_before_registration_is_rejected` |
-| `migratable.cairo` | `rotate_ecdsa_public_key` | 13 | `tests_invariants::bootstrap_accepts_only_one_self_call_to_migrate`, `tests_invariants::only_the_account_itself_can_change_keys_verifier_or_class`, `tests_invariants::the_ecdsa_key_and_its_mirror_stay_equal` |
-| `migratable.cairo` | `set_verifier_class_hash` | 35 | `tests_guard::compatible_candidate_is_installed_and_then_validates`, `tests_guard::switching_back_to_the_baseline_works`, `tests_guard::baseline_to_small_is_installed_and_then_validates` |
-| `migratable.cairo` | `upgrade` | 53 | `tests_dormant::active_account_cannot_upgrade_to_an_earlier_class`, `tests_invariants::bootstrap_accepts_only_one_self_call_to_migrate`, `tests_invariants::a_mirror_change_on_the_guard_run_is_not_seen` |
-| `migratable.cairo` | `get_ecdsa_public_key` | 63 | `tests_consumer::checking_the_ecdsa_key_yourself_accepts_what_the_account_rejects`, `tests_guard::switching_back_to_the_baseline_works`, `tests_guard::small_back_to_baseline_restores_the_pointer_and_keys` |
-| `migratable.cairo` | `get_falcon_public_key` | 61 | `tests_guard::switching_back_to_the_baseline_works`, `tests_guard::small_back_to_baseline_restores_the_pointer_and_keys`, `tests_guard::small_to_small_key_read_and_back_keeps_the_keys` |
-| `migratable.cairo` | `get_verifier_class_hash` | 63 | `tests_guard::compatible_candidate_is_installed_and_then_validates`, `tests_guard::switching_back_to_the_baseline_works`, `tests_guard::baseline_to_small_is_installed_and_then_validates` |
-| `migratable.cairo` | `is_falcon_registered` | 20 | `tests_invariants::bootstrap_accepts_only_one_self_call_to_migrate`, `tests_invariants::declare_before_registration_is_rejected`, `tests_invariants::a_failed_migration_leaves_the_account_as_it_was` |
-| `guard.cairo` | `assert_compatible` | 20 | `tests_guard::compatible_candidate_is_installed_and_then_validates`, `tests_guard::switching_back_to_the_baseline_works`, `tests_guard::baseline_to_small_is_installed_and_then_validates` |
-| `hybrid.cairo` | `__execute__` | 64 | `tests_guard::compatible_candidate_is_installed_and_then_validates`, `tests_guard::switching_back_to_the_baseline_works`, `tests_guard::baseline_to_small_is_installed_and_then_validates` |
-| `hybrid.cairo` | `__validate__` | 67 | `tests::validate_accepts_hybrid_transaction`, `tests::validate_rejects_quantum_forged_ecdsa_only_transaction`, `tests_guard::compatible_candidate_is_installed_and_then_validates` |
-| `hybrid.cairo` | `__validate_declare__` | 3 | `tests_invariants::declares_need_both_signatures`, `tests_pf::each_verifier_validates_a_declare`, `tests_pf::ecdsa_only_declare_is_rejected_on_the_small_verifier` |
-| `hybrid.cairo` | `is_valid_signature` | 91 | `tests::deployed_account_accepts_hybrid_signature`, `tests::deployed_account_rejects_ecdsa_only`, `tests_consumer::consumer_accepts_hybrid_signature_from_migrated_account` |
-| `hybrid.cairo` | `supports_interface` | 0 |  |
-| `hybrid.cairo` | `__validate_deploy__` | 0 |  |
-| `hybrid.cairo` | `get_ecdsa_public_key` | 1 | `tests::deployed_account_stores_keys` |
-| `hybrid.cairo` | `get_falcon_public_key` | 1 | `tests::deployed_account_stores_keys` |
+| File | Class | Entry point | Tests that call it | Examples |
+| --- | --- | --- | ---: | --- |
+| `migratable.cairo` | HybridMigratableAccount | `__execute__` | 62 | `tests_dormant::active_account_cannot_upgrade_to_an_earlier_class`, `tests_guard::compatible_candidate_is_installed_and_then_validates`, `tests_guard::switching_back_to_the_baseline_works` |
+| `migratable.cairo` | HybridMigratableAccount | `__validate__` | 66 | `tests_dormant::active_account_cannot_upgrade_to_an_earlier_class`, `tests_guard::compatible_candidate_is_installed_and_then_validates`, `tests_guard::switching_back_to_the_baseline_works` |
+| `migratable.cairo` | HybridMigratableAccount | `__validate_declare__` | 4 | `tests_invariants::declares_need_both_signatures`, `tests_invariants::declare_before_registration_is_rejected`, `tests_pf::each_verifier_validates_a_declare` |
+| `migratable.cairo` | HybridMigratableAccount | `is_valid_signature` | 69 | `tests_consumer::consumer_accepts_hybrid_signature_from_migrated_account`, `tests_consumer::consumer_rejects_ecdsa_only_from_migrated_account`, `tests_consumer::checking_the_ecdsa_key_yourself_accepts_what_the_account_rejects` |
+| `migratable.cairo` | HybridMigratableAccount | `supports_interface` | 0 |  |
+| `migratable.cairo` | HybridMigratableAccount | `migrate` | 124 | `tests_consumer::consumer_accepts_hybrid_signature_from_migrated_account`, `tests_consumer::consumer_rejects_ecdsa_only_from_migrated_account`, `tests_consumer::consumer_counts_repeated_checks` |
+| `migratable.cairo` | HybridMigratableAccount | `perform_upgrade` | 3 | `tests_invariants::bootstrap_accepts_only_one_self_call_to_migrate`, `tests_invariants::only_the_account_itself_can_change_keys_verifier_or_class`, `tests_wallets::perform_upgrade_after_migration_reverts` |
+| `migratable.cairo` | HybridMigratableAccount | `execute_after_upgrade` | 3 | `tests_invariants::bootstrap_accepts_only_one_self_call_to_migrate`, `tests_invariants::only_the_account_itself_can_change_keys_verifier_or_class`, `tests_wallets::execute_after_upgrade_after_migration_reverts` |
+| `migratable.cairo` | HybridMigratableAccount | `rotate_falcon_public_key` | 10 | `tests_invariants::bootstrap_accepts_only_one_self_call_to_migrate`, `tests_invariants::registration_and_rotation_reject_malformed_keys_and_verifier`, `tests_invariants::rotate_falcon_key_before_registration_is_rejected` |
+| `migratable.cairo` | HybridMigratableAccount | `rotate_ecdsa_public_key` | 13 | `tests_invariants::bootstrap_accepts_only_one_self_call_to_migrate`, `tests_invariants::only_the_account_itself_can_change_keys_verifier_or_class`, `tests_invariants::the_ecdsa_key_and_its_mirror_stay_equal` |
+| `migratable.cairo` | HybridMigratableAccount | `set_verifier_class_hash` | 35 | `tests_guard::compatible_candidate_is_installed_and_then_validates`, `tests_guard::switching_back_to_the_baseline_works`, `tests_guard::baseline_to_small_is_installed_and_then_validates` |
+| `migratable.cairo` | HybridMigratableAccount | `upgrade` | 52 | `tests_dormant::active_account_cannot_upgrade_to_an_earlier_class`, `tests_invariants::bootstrap_accepts_only_one_self_call_to_migrate`, `tests_invariants::a_mirror_change_on_the_guard_run_is_not_seen` |
+| `migratable.cairo` | HybridMigratableAccount | `get_ecdsa_public_key` | 44 | `tests_consumer::checking_the_ecdsa_key_yourself_accepts_what_the_account_rejects`, `tests_guard::switching_back_to_the_baseline_works`, `tests_guard::small_back_to_baseline_restores_the_pointer_and_keys` |
+| `migratable.cairo` | HybridMigratableAccount | `get_falcon_public_key` | 42 | `tests_guard::switching_back_to_the_baseline_works`, `tests_guard::small_back_to_baseline_restores_the_pointer_and_keys`, `tests_guard::small_to_small_key_read_and_back_keeps_the_keys` |
+| `migratable.cairo` | HybridMigratableAccount | `get_verifier_class_hash` | 44 | `tests_guard::compatible_candidate_is_installed_and_then_validates`, `tests_guard::switching_back_to_the_baseline_works`, `tests_guard::baseline_to_small_is_installed_and_then_validates` |
+| `migratable.cairo` | HybridMigratableAccount | `is_falcon_registered` | 17 | `tests_invariants::bootstrap_accepts_only_one_self_call_to_migrate`, `tests_invariants::declare_before_registration_is_rejected`, `tests_invariants::a_failed_migration_leaves_the_account_as_it_was` |
+| `guard.cairo` | VerifierSwitchGuard | `assert_compatible` | 20 | `tests_guard::compatible_candidate_is_installed_and_then_validates`, `tests_guard::switching_back_to_the_baseline_works`, `tests_guard::baseline_to_small_is_installed_and_then_validates` |
+| `hybrid.cairo` | HybridShakeAccount, HybridPoseidonAccount (deployed as accounts) | `__execute__` | 0 |  |
+| `hybrid.cairo` | HybridShakeAccount, HybridPoseidonAccount (deployed as accounts) | `__validate__` | 2 | `tests::validate_accepts_hybrid_transaction`, `tests::validate_rejects_quantum_forged_ecdsa_only_transaction` |
+| `hybrid.cairo` | HybridShakeAccount, HybridPoseidonAccount (deployed as accounts) | `__validate_declare__` | 0 |  |
+| `hybrid.cairo` | HybridShakeAccount, HybridPoseidonAccount (deployed as accounts) | `is_valid_signature` | 2 | `tests::deployed_account_accepts_hybrid_signature`, `tests::deployed_account_rejects_ecdsa_only` |
+| `hybrid.cairo` | HybridShakeAccount, HybridPoseidonAccount (deployed as accounts) | `supports_interface` | 0 |  |
+| `hybrid.cairo` | HybridShakeAccount, HybridPoseidonAccount (deployed as accounts) | `__validate_deploy__` | 0 |  |
+| `hybrid.cairo` | HybridShakeAccount, HybridPoseidonAccount (deployed as accounts) | `get_ecdsa_public_key` | 1 | `tests::deployed_account_stores_keys` |
+| `hybrid.cairo` | HybridShakeAccount, HybridPoseidonAccount (deployed as accounts) | `get_falcon_public_key` | 1 | `tests::deployed_account_stores_keys` |
+| `hybrid.cairo` | verifier classes (library-called) | `is_valid_signature` | 1 | `tests_pf::a_deployed_verifier_class_has_no_keys_and_rejects` |
 
 Notes on the rows with few or no direct calls:
 
 - `supports_interface`: no test calls it directly. In `migratable.cairo` it still runs: the
   Argent-like and Braavos-like stand-ins in `tests_wallets.cairo` call it on the new class during
-  their own `upgrade` (`selector!("supports_interface")`). In `hybrid.cairo` no test runs it.
-- `__validate_deploy__` (`hybrid.cairo`): no Cairo test. It runs only when a hybrid class is
-  deployed directly as a new account, not migrated; `signer/demo.mjs` does that on Sepolia, and
-  no CI job runs it.
-- `is_valid_signature` of the verifier classes (`hybrid.cairo`): the migratable account
-  library-calls it on every signature check, so every row of `migratable.cairo` that checks a
-  signature also runs it. The map counts only calls written in the tests.
+  their own `upgrade` (`selector!("supports_interface")`). On the hybrid account classes no test
+  runs it.
+- The hybrid account classes deployed as accounts (`HybridShakeAccount`, `HybridPoseidonAccount`):
+  only `tests.cairo` deploys one, and calls `__validate__`, `is_valid_signature` and the key
+  getters; `__execute__`, `__validate_declare__` and `__validate_deploy__` have no test there. The
+  same component code (`verify_hybrid`) runs in every migrated-account test through the verifier's
+  `is_valid_signature`.
+- `__validate_deploy__`: it runs only when a hybrid class is deployed directly as a new account,
+  not migrated; `signer/demo.mjs` does that on Sepolia, and no CI job runs it.
+- `is_valid_signature` of the verifier classes (`hybrid.cairo`): one test calls a deployed
+  verifier directly. The migratable account library-calls it on every signature check, so every
+  `migratable.cairo` row that checks a signature also runs it; the map counts only calls written in
+  the tests.
 - `perform_upgrade` and `execute_after_upgrade` (3 each): these are the Argent upgrade hooks. The
   Argent-like stand-ins in `tests_wallets.cairo` call them by selector inside their own `upgrade`,
   so every Argent migration test runs one of them; the map counts only the direct calls.
@@ -127,7 +140,8 @@ the two scope files:
 
 ## 3. Release toolchain build
 
-The classes of release `testnet-v1` were declared from Scarb 2.18.0 builds (Sierra 1.8.0). On
+Five of the seven classes of release `testnet-v1` were declared from Scarb 2.18.0 builds (Sierra
+1.8.0); compact and record exceed a block's L2 gas when declared and stay build-only. On
 2026-11-26 the Sepolia gateway declared only Sierra 1.10.0 classes, so the repository builds
 everything else with Scarb 2.22.0. Which Sierra versions mainnet accepts was not
 checked.
@@ -137,8 +151,9 @@ lines since the release, used only by classes outside `testnet-v1`. The 2.18.0 b
 all four recorded digests of every class in [`testnet-v1.json`](../../release/testnet-v1.json)
 (class hash, compiled class hash, Sierra and CASM SHA-256). The 2.22.0 build gives a different
 class hash for every class, and none of those hashes is declared on Sepolia (`starknet_getClass`,
-2026-12-12). Both builds are byte for byte the same on Windows and on the CI runner (Ubuntu
-24.04): the static analysis workflow prints the SHA-256 of each artifact.
+2026-12-12). Both builds gave the same artifact bytes on Windows and on the CI runner (Ubuntu
+24.04), compared by hand on 2026-12-12 against the SHA-256 list the static analysis workflow
+prints; the workflow prints it and does not compare.
 
 | Class | Class hash, Scarb 2.18.0 (= `testnet-v1`) | Class hash, Scarb 2.22.0 | Sierra felts 2.18 / 2.22 | CASM felts 2.18 / 2.22 | Class bytes 2.18 / 2.22 | Declare L2 gas 2.18 / 2.22 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -167,8 +182,9 @@ Recommendation: review the source at one frozen commit (procedure in
 [`SECURITY.md`](../../SECURITY.md#freezing-the-scope)) and name option B as the release
 candidate, with both builds' digests listed. The source is the same, so findings apply to both;
 what differs is the compiler output, which a review of the source does not cover in either case.
-Before the freeze, declare the 2.22.0 classes on Sepolia and repeat the in-place migration and
-the guarded switch on them, so the build under review is also the build with evidence.
+Before the freeze, declare the five declarable 2.22.0 classes on Sepolia and repeat the in-place
+migration and the guarded switch on them, so the build under review is also the build with
+evidence.
 
 ## 4. Reproduce
 

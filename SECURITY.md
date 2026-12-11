@@ -66,22 +66,27 @@ for `testnet-v1` as declared, Scarb 2.22.0 for any new declaration):
 
 No commit is frozen yet; the tag is made once a reviewer is chosen, on a commit agreed with them.
 
-- Candidate commit: on `main`, every required CI check green, the static analysis workflow green,
-  and no open pull request that touches a file in scope.
+- Candidate commit: on `main`, every required CI check green, the static analysis workflow green
+  when run on that commit (`workflow_dispatch`), and no open pull request that touches a frozen
+  file (below).
 - Tag: `review-<reviewer>-<YYYY-MM-DD>` (for example `review-examplefirm-2027-01-15`), annotated, on
-  that commit. The tag message lists each file in scope with its line count and SHA-256, the
-  Scarb version, and the class hash of every class built from the scope with that toolchain.
+  that commit. The tag message lists each frozen file with its line count and SHA-256, the Scarb
+  version, and the class hash of every class built from the scope with that toolchain.
 - Build under review: named in the tag message. The recommendation in `audit-prep.md` section 3 is
-  the Scarb 2.22.0 build, declared on Sepolia and run through the migration and switch checks
-  first.
-- Changes after the tag: none to a file in scope while the review runs. A fix found by the review
+  the Scarb 2.22.0 build, its five declarable classes declared on Sepolia and run through the
+  migration and switch checks first.
+- Frozen files: the five files in scope, the Cairo code they call (`contracts/src/utils.cairo`,
+  `contracts/src/utils/execution.cairo`, `contracts/src/utils/interface.cairo`), and the build
+  inputs (`contracts/Scarb.toml` with its libfunc allow list and dependency paths,
+  `contracts/Scarb.lock`, and the pinned verifier sources recorded in the release manifest).
+- Changes after the tag: none to a frozen file while the review runs. A fix found by the review
   goes to a branch named after the finding, and the reviewer confirms it before merge. Any other
-  change to a file in scope, or a different toolchain, means a new tag and asking the reviewer
+  change to a frozen file, or a different toolchain, means a new tag and asking the reviewer
   whether the scope still holds.
-- Out of the freeze: documentation, scripts outside the scope and tests may change; the tag
-  message says which test count the review started from.
+- Out of the freeze: documentation, other scripts and tests may change; the tag message says which
+  test count the review started from.
 
-Files in scope at `main` `e1ec601` (2026-12-12), for comparison when the tag is made:
+Frozen files at `main` `e1ec601` (2026-12-12), for comparison when the tag is made:
 
 | File | Lines | SHA-256 |
 | --- | ---: | --- |
@@ -90,3 +95,8 @@ Files in scope at `main` `e1ec601` (2026-12-12), for comparison when the tag is 
 | `contracts/src/hybrid.cairo` | 560 | `6b6d19a3efc1639c2945328fe8b2e56ec5cc42ebb43d1fc29252b2a0426dc5cd` |
 | `signer/pq_account_kit.mjs` | 687 | `127bace98ac6ee66816eb95e5d56ff86e74f11e177c2fe9f45a8346463d2d36e` |
 | `signer/pq_keys.mjs` | 84 | `ef9b7b99f0b76adf121547bcea218511f10ad3a4bebb368883ea15afa2321408` |
+| `contracts/src/utils.cairo` | 7 | `b35031fc11847b307947e1e4bc9fc559ab927b84ed9254459572da3c60849839` |
+| `contracts/src/utils/execution.cairo` | 62 | `e5b99aa6b91fe395f01a6bb085310a80307bf52e778ea3829ddc8fd56def12b7` |
+| `contracts/src/utils/interface.cairo` | 47 | `dec901e79785022d1267c4328be3e165199c8896417d0b63387625f53183cc8c` |
+| `contracts/Scarb.toml` | 38 | `c70dc058bc5ccbff23915045aa15af1452ca0c92402d50de5da318c669fa9075` |
+| `contracts/Scarb.lock` | 120 | `dbc00f6709eceded7067e53c9c6fc5c90ec61215a36e1376f3ff7048c8a7f976` |

@@ -7,7 +7,8 @@ current count is pinned in [`scripts/cairo_tests.mjs`](scripts/cairo_tests.mjs) 
 ## 2026-12-12
 
 - Review preparation: [`audit-prep.md`](contracts/docs/audit-prep.md) (static analysis of the
-  review scope with each result classified, no issue found in scope; measured coverage of the
+  review scope with each result classified: the tools that could run reported no issue in scope,
+  and two Cairo analyzers could not read today's Sierra; measured coverage of the
   wallet kit and a map from each Cairo entry point to its tests; the `testnet-v1` classes built
   with Scarb 2.18.0 and 2.22.0 compared), a scope freeze procedure in
   [SECURITY.md](SECURITY.md#freezing-the-scope), and a static analysis workflow (Cairo lint on the
