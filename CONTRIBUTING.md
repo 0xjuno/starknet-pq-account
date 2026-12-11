@@ -57,17 +57,18 @@ node scripts/merge.mjs <PR number>
 ```
 
 It merges (merge commit, as in this repository's history) only when the PR is open, not a draft
-and up to date with main, and the six jobs of workflow `tests` (contracts, falcon-differential,
-pf04-budgets, recovery, secrets, lint) passed on the `pull_request` event, each reported exactly
-once. A required job name reported by another workflow is refused. A PR that changes a guardrail
+and up to date with main, and the eleven jobs of workflow `tests` (contracts, falcon-differential,
+pf04-budgets, recovery, secrets, lint, release-manifest, falcon1024-differential,
+mldsa44-differential, pf14-budgets, pf13-budgets) passed on the `pull_request` event, each
+reported exactly once. A required job name reported by another workflow is refused. A PR that changes a guardrail
 file (CI, hooks, gitleaks config, rules, check scripts, budgets) is refused until you have read
 that change and pass `--guardrail-change`. When main's branch protection rule requires the same
-six checks, the script is a second look.
+eleven checks, the script is a second look.
 
 ## Change the number of tests
 
-`scripts/cairo_tests.mjs` checks the number of passing tests exactly: 109 in `contracts/` and 7 in
-`recovery/` (main, 2026-11-27). A pull request that adds or removes tests updates `EXPECTED` in
+`scripts/cairo_tests.mjs` checks the number of passing tests exactly: 184 in `contracts/` and 9 in
+`recovery/` (main, 2026-12-11). A pull request that adds or removes tests updates `EXPECTED` in
 that file in the same pull request, so the change shows in review. An `#[ignore]`d or filtered test
 also fails the check. If a package gains a second test target, the script fails until it counts
 each target.

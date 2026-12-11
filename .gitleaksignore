@@ -13,3 +13,28 @@ bench/pf04/fixtures.json:generic-api-key:3
 # signer/wallet_profiles_check.mjs).
 signer/wallet_profiles_check.mjs:generic-api-key:15
 f7bce1e34942bcf4443527e7898aabb518a24166:signer/wallet_profiles_check.mjs:generic-api-key:15
+# Reviewed 2026-12-11 (merge of Ryan Williams's fork, PRs #36 to #45). None is a secret: class
+# hashes and declare transaction hashes under names that contain "key" (MlDsa44KeySetup), the
+# public PF-04 benchmark key 0x1234567890ABCDEF reused by bench/pf13 and bench/pf14, the keygen
+# function names in PQ_SCHEMES, and a set_pq_key comment.
+bench/pf13/demo-sepolia.json:generic-api-key:7
+bench/pf13/sepolia.json:generic-api-key:7
+bench/pf14/gas/gen_tests.py:generic-api-key:27
+bench/pf13/gas/gen_tests.py:generic-api-key:27
+scripts/release_manifest.mjs:generic-api-key:89
+signer/pq_keys.mjs:generic-api-key:36
+signer/pq_keys.mjs:generic-api-key:37
+signer/pq_keys.mjs:generic-api-key:38
+contracts/src/tests_scheme.cairo:generic-api-key:8
+4f9311d57fcfb0fc8c5f5fdf646b857c8e553fbd:scripts/release_manifest.mjs:generic-api-key:86
+4e6c991cdc17f8c773f072c8a5aa5b63b8f67804:bench/pf13/sepolia.json:generic-api-key:7
+3534b706e65cd33674059de334a6052dc7682627:bench/pf13/demo-sepolia.json:generic-api-key:7
+4e6c991cdc17f8c773f072c8a5aa5b63b8f67804:signer/pf13_sepolia.mjs:generic-api-key:30
+f932c135576f72171e8e287df010c107349b0e46:signer/pq_keys.mjs:generic-api-key:30
+f932c135576f72171e8e287df010c107349b0e46:signer/pq_keys.mjs:generic-api-key:31
+f932c135576f72171e8e287df010c107349b0e46:signer/pq_keys.mjs:generic-api-key:32
+14319653d1d0519f2504622c2c587553c8f30feb:bench/pf13/gas/gen_tests.py:generic-api-key:27
+bb193b5d5d2675cf0605ef64c2dd7434b5dec956:bench/pf14/gas/gen_tests.py:generic-api-key:27
+bb193b5d5d2675cf0605ef64c2dd7434b5dec956:signer/pq_keys.mjs:generic-api-key:27
+bb193b5d5d2675cf0605ef64c2dd7434b5dec956:signer/pq_keys.mjs:generic-api-key:28
+bb193b5d5d2675cf0605ef64c2dd7434b5dec956:contracts/src/tests_scheme.cairo:generic-api-key:8

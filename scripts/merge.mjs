@@ -18,7 +18,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /** Job names in .github/workflows/ci.yml (workflow "tests"). The branch protection rule requires the same list */
-export const REQUIRED_CHECKS = ['contracts', 'falcon-differential', 'pf04-budgets', 'recovery', 'secrets', 'lint']
+export const REQUIRED_CHECKS = ['contracts', 'falcon-differential', 'pf04-budgets', 'recovery', 'secrets', 'lint', 'release-manifest', 'falcon1024-differential', 'mldsa44-differential', 'pf14-budgets', 'pf13-budgets']
 export const CI_WORKFLOW = 'tests'
 export const CI_EVENT = 'pull_request'
 /** Files that define the checks or their thresholds (repository-relative) */
@@ -28,10 +28,12 @@ export const GUARDRAIL_PATHS = [
   /^\.gitleaks(?:\.toml|ignore)$/,
   /^rules\//,
   /^scripts\/(?:check|check_rules|cairo_tests|merge|install-hooks|release_manifest|build_page)\.mjs$/,
-  /^vendor\/provably-fast\/falcon-512\/(?:make_crates\.sh|SHA256SUMS)$/,
-  /^bench\/pf0[34]\/run\.sh$/,
+  /^vendor\/provably-fast\/(?:falcon-512|falcon-1024|ml-dsa-44)\/(?:make_crates\.sh|SHA256SUMS)$/,
+  /^bench\/pf(?:03|04|14)\/run\.sh$/,
+  /^bench\/pf13\/correctness\/run\.sh$/,
+  /^bench\/pf1[34]\/gas\/(?:run\.sh|budgets\.json)$/,
   /^bench\/pf04\/(?:budgets|network_libfuncs)\.json$/,
-  /^signer\/(?:verifier_switch_check|verifiers_check|wallet_profiles_check|pq_keys\.test|pq_account_kit\.test)\.mjs$/,
+  /^signer\/(?:verifier_switch_check|verifiers_check|wallet_profiles_check|scheme_switch_check|pq_only_check|pq_keys\.test|pq_account_kit\.test)\.mjs$/,
   /^signer\/package\.json$/,
 ]
 
@@ -74,14 +76,14 @@ function selfTest() {
   const pass = (name, extra = {}) => ({ name, state: 'SUCCESS', bucket: 'pass', workflow: CI_WORKFLOW, event: CI_EVENT, link: '', ...extra })
   const green = REQUIRED_CHECKS.map((n) => pass(n))
   const cases = [
-    ['all six pass', green, 0],
+    ['all pass', green, 0],
     ['one missing', green.slice(1), 1],
     ['one failing', [...green.slice(1), pass('contracts', { bucket: 'fail', state: 'FAILURE' })], 1],
     ['one pending', [...green.slice(1), pass('contracts', { bucket: 'pending', state: 'IN_PROGRESS' })], 1],
-    ['an always-green workflow reports the same six names', [...green, ...REQUIRED_CHECKS.map((n) => pass(n, { workflow: 'probe' }))], 6],
+    ['an always-green workflow reports all the same names', [...green, ...REQUIRED_CHECKS.map((n) => pass(n, { workflow: 'probe' }))], REQUIRED_CHECKS.length],
     ['real CI red, a look-alike workflow green', [...green.filter((c) => c.name !== 'lint'), pass('lint', { bucket: 'fail' }), pass('lint', { workflow: 'probe' })], 2],
     ['the same job twice in our workflow', [...green, pass('secrets')], 1],
-    ['our names from a push event only', REQUIRED_CHECKS.map((n) => pass(n, { event: 'push' })), 12],
+    ['our names from a push event only', REQUIRED_CHECKS.map((n) => pass(n, { event: 'push' })), 2 * REQUIRED_CHECKS.length],
     ['another workflow fails', [...green, pass('coverage', { workflow: 'coverage board', bucket: 'fail' })], 1],
     ['not a list', null, 1],
   ]
@@ -91,9 +93,9 @@ function selfTest() {
     if (got !== want) fail++
     console.log(`${got === want ? 'ok  ' : 'FAIL'} checks: ${what} (refusals ${got}, want ${want})`)
   }
-  const files = ['README.md', '.github/workflows/ci.yml', 'rules/rules.md', 'scripts/check_rules.mjs', 'bench/pf04/budgets.json', 'contracts/src/lib.cairo', 'scripts/check.mjs', '.gitleaks.toml', '.gitleaksignore', 'signer/demo.mjs', 'signer/pq_keys.test.mjs', 'vendor/provably-fast/falcon-512/make_crates.sh']
+  const files = ['README.md', '.github/workflows/ci.yml', 'rules/rules.md', 'scripts/check_rules.mjs', 'bench/pf04/budgets.json', 'contracts/src/lib.cairo', 'scripts/check.mjs', '.gitleaks.toml', '.gitleaksignore', 'signer/demo.mjs', 'signer/pq_keys.test.mjs', 'vendor/provably-fast/falcon-512/make_crates.sh', 'vendor/provably-fast/ml-dsa-44/SHA256SUMS', 'bench/pf13/gas/budgets.json', 'bench/pf14/run.sh', 'signer/scheme_switch_check.mjs', 'bench/pf13/README.md']
   const hits = guardrailHits(files)
-  const want = ['.github/workflows/ci.yml', 'rules/rules.md', 'scripts/check_rules.mjs', 'bench/pf04/budgets.json', 'scripts/check.mjs', '.gitleaks.toml', '.gitleaksignore', 'signer/pq_keys.test.mjs', 'vendor/provably-fast/falcon-512/make_crates.sh']
+  const want = ['.github/workflows/ci.yml', 'rules/rules.md', 'scripts/check_rules.mjs', 'bench/pf04/budgets.json', 'scripts/check.mjs', '.gitleaks.toml', '.gitleaksignore', 'signer/pq_keys.test.mjs', 'vendor/provably-fast/falcon-512/make_crates.sh', 'vendor/provably-fast/ml-dsa-44/SHA256SUMS', 'bench/pf13/gas/budgets.json', 'bench/pf14/run.sh', 'signer/scheme_switch_check.mjs']
   const g = JSON.stringify(hits) === JSON.stringify(want)
   if (!g) fail++
   console.log(`${g ? 'ok  ' : 'FAIL'} guardrail paths: ${hits.length} of ${files.length} files flagged (want ${want.length})`)
