@@ -20,11 +20,13 @@ name = "pq_hybrid"
 version = "0.1.0"
 dependencies = [
  "pqbench_ecdsa_stark",
+ "pqbench_falcon_1024_pf_record",
  "pqbench_falcon_512",
  "pqbench_falcon_512_pf_compact",
  "pqbench_falcon_512_pf_record",
  "pqbench_falcon_512_pf_small",
  "pqbench_interface",
+ "pqbench_ml_dsa_44_pf_record",
 ]
 
 [[package]]
@@ -32,6 +34,14 @@ name = "pqbench_ecdsa_stark"
 version = "0.1.0"
 dependencies = [
  "pqbench_interface",
+]
+
+[[package]]
+name = "pqbench_falcon_1024_pf_record"
+version = "0.1.0"
+dependencies = [
+ "pqbench_interface",
+ "pqbench_ntt_f1024_pf_record",
 ]
 
 [[package]]
@@ -75,7 +85,22 @@ name = "pqbench_interface"
 version = "0.1.0"
 
 [[package]]
+name = "pqbench_ml_dsa_44_pf_record"
+version = "0.1.0"
+dependencies = [
+ "corelib_imports",
+ "pqbench_interface",
+]
+
+[[package]]
 name = "pqbench_ntt"
+version = "0.1.0"
+dependencies = [
+ "corelib_imports",
+]
+
+[[package]]
+name = "pqbench_ntt_f1024_pf_record"
 version = "0.1.0"
 dependencies = [
  "corelib_imports",
@@ -104,15 +129,15 @@ dependencies = [
 
 [[package]]
 name = "snforge_scarb_plugin"
-version = "0.59.0"
+version = "0.64.1"
 source = "registry+https://scarbs.xyz/"
-checksum = "sha256:871fba677c03b66a1bf40815dac0ab1b385eb1b9be6e6c3cf2ad9788eeb2b6bb"
+checksum = "sha256:811790c3a1b0c4008c3da568ba2bb4204ecedadb15a0b73fed4b81572bb66e88"
 
 [[package]]
 name = "snforge_std"
-version = "0.59.0"
+version = "0.64.1"
 source = "registry+https://scarbs.xyz/"
-checksum = "sha256:3620924fa08bd2d740b2b5b01ef86c8dab3d4b9c2206387c8dbdc8d2ec15133e"
+checksum = "sha256:01fe1a1853f8899a455cdc99a408a56f76cc6c069abdf56dcf98709665c272e8"
 dependencies = [
  "snforge_scarb_plugin",
 ]
