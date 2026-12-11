@@ -16,7 +16,8 @@ from the browser.
   and attested with the hybrid signature the next epoch. See [`contracts/docs/validators.md`](contracts/docs/validators.md).
 - With the Provably Fast small verifier from the StarkWare and Starknet Foundation Falcon
   challenge, integrated by [Ryan Williams](#credits), a hybrid transfer uses 29.6M L2 gas instead
-  of 53.9M (-45%).
+  of 53.9M (-45%). The small verifier is optional: the default stays the OpenZeppelin baseline
+  until a review covers the patch.
 
 Start here: wallet teams, the [wallet integration guide](contracts/docs/wallet-integration.md);
 contract developers, [checking signatures from migrated accounts](contracts/docs/integration.md);
@@ -27,7 +28,20 @@ reviewers, [SECURITY.md](SECURITY.md) and the proposed review scope.
 
 **Try it:** [0xjuno.github.io/starknet-pq-account](https://0xjuno.github.io/starknet-pq-account/)
 and press "Use the public demo account". The page restores both keys inside the tab and sends a
-hybrid-signed Sepolia transfer.
+hybrid-signed Sepolia transfer. The demo account was migrated before 2026-10-19, so it still runs
+an earlier account class (see [Security notes](#security-notes)).
+
+**Check it without a wallet key:** these commands only build and read; nothing is signed or sent.
+Requirements: Scarb 2.18.0, Node.js 24.
+
+```sh
+git clone https://github.com/0xjuno/starknet-pq-account && cd starknet-pq-account
+(cd signer && npm install --no-package-lock --no-audit --no-fund)
+(cd contracts && scarb build)
+node scripts/release_manifest.mjs --check   # built classes = the pinned ones (offline)
+node scripts/release_manifest.mjs --chain   # all pinned classes are declared on Sepolia
+node signer/backup_fixtures_check.mjs       # the public demo words give the keys stored on the account
+```
 
 ![Demo: restore both keys from the public demo words, send a hybrid-signed transfer, ECDSA-only rejected, lock the keys with a passkey](docs/media/demo.gif)
 
@@ -163,6 +177,10 @@ fri; STRK at $0.0465, CoinGecko). Fees are what the same transaction would cost 
 
 The two SHAKE-256 rows are the public demo account sending from the browser page before and after
 its guarded switch ([`release/testnet-v1-evidence.json`](release/testnet-v1-evidence.json)).
+The 29.6M in the summary at the top comes from other transfers on the same verifier: the Argent
+and Braavos accounts in [`bench/pf04`](bench/pf04/README.md) and the clean-checkout run
+(29,554,543 to 29,573,956 L2 gas); the 29.5M row is one transfer from the public demo account
+(29,546,703).
 Falcon verification alone, measured with snforge, is in [`bench/pf04`](bench/pf04/README.md).
 
 One-time costs:
@@ -263,8 +281,8 @@ checks, read-only, that these words still give the keys stored on the account.
 
 ## Limits
 
-- Testnet only. An independent review is still outstanding
-  ([#9](https://github.com/Ryun1/starknet-pq-account/issues/9)).
+- Testnet only. An independent review is still outstanding; the proposed scope is in
+  [SECURITY.md](SECURITY.md#scope-proposed-for-an-independent-review).<!-- issue-link: Independent security review -->
 - Unaudited. The Poseidon Falcon variant uses a Poseidon hash-to-point (cheap, non-standard); the
   SHAKE-256 variants follow the standard. A transfer costs about 3.4x the Poseidon one's gas with
   the OpenZeppelin baseline (the default), and about 1.9x with the small verifier.
@@ -372,3 +390,37 @@ node consumer_sepolia.mjs       # what a contract pays to check a migrated accou
   (MIT), [falcon.py](https://github.com/tprest/falcon.py) (MIT) and
   [@noble/post-quantum](https://github.com/paulmillr/noble-post-quantum) (MIT). See
   [NOTICE.md](NOTICE.md). License: MIT.
+
+Maintainer: [0xjuno](https://github.com/0xjuno) on GitHub, [@oxjuno](https://t.me/oxjuno) on
+Telegram. Security reports go through [SECURITY.md](SECURITY.md).
+
+## Roadmap
+
+What changed and when, with the source of each figure: [CHANGELOG.md](CHANGELOG.md).
+
+**Done** (on `main`)
+
+- 2026-10-16 to 2026-10-19: in-place migration of OpenZeppelin, Argent and Braavos accounts
+  with a key-possession proof, browser signing, passkey lock, one mnemonic for both keys.
+- 2026-11-02: key rotation and verifier switches are checked, after the Zealynx review.
+- 2026-11-04: a validator's staker and operational accounts migrated while staking on Sepolia.
+- 2026-11-16: release `testnet-v1` (small verifier, guarded switch, release manifest), wallet
+  integration guide, contract integration costs, and the review scope in SECURITY.md.
+- 2026-11-27: CI checks for repository rules, exact test counts and secrets.
+
+**Started** (a first part is on `main`)
+
+- Independent review: scope, files and questions proposed in
+  [SECURITY.md](SECURITY.md#scope-proposed-for-an-independent-review); one external review so
+  far (Zealynx, forum). <!-- issue-link: Independent security review -->
+- Key backup: the [`key-backup-v0`](contracts/docs/key-backup-v0.md) profile is a draft, with the
+  Argent X derivation checked against argent-x test vectors. <!-- issue-link: Key backup derivation as a pre-SNIP -->
+- Wallet integration: the kit and the [integration guide](contracts/docs/wallet-integration.md);
+  eleven wallet classes migrated on Sepolia by script, not yet integrated in a wallet. <!-- issue-link: Wallet team test build -->
+
+**Planned**
+
+1. An independent review of the scope in SECURITY.md, and fixes for what it finds. <!-- issue-link: Independent security review -->
+2. SRC-9 outside execution with the hybrid check, and the key-backup derivation written up as a
+   pre-SNIP. <!-- issue-link: SRC-9 outside execution with the hybrid check --> <!-- issue-link: Key backup derivation as a pre-SNIP -->
+3. Wallet integration with a wallet team's test build, a pilot, and a recovery write-up. <!-- issue-link: Wallet team test build --> <!-- issue-link: Pilot and recovery write-up -->
