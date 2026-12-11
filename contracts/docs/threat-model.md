@@ -78,7 +78,7 @@ The invariants these threats rely on, with the tests that check each one, are in
 | T16 | A malicious dapp gets the owner to sign `upgrade` or `set_verifier_class_hash` to a hostile class | Malicious dapp | Not in the contract. The kit refuses verifier classes outside its allow list (`allowedVerifiers` in `migrationCalls` and `verifierSwitchCall`, `allowed` in `verifierSwitchCalls` and `switchVerifier`); wallets should show a verifier change like an `upgrade` | None | Open; see R5 |
 | T17 | Migration removes protections the owner set up | Wallet | `inspectAccount`: an Argent guardian and a Braavos daily withdrawal limit are listed in `drops`, and `migrationCalls` throws unless the caller passes `acceptDroppedProtections: true`. A Braavos hardware or passkey signer, a Braavos multisig and an Argent account with several owners or a non-STARK owner are refused (`migratable: false`). Session keys and outside execution are not read, so they go without notice | None (kit) | Partly; see R6 |
 | T18 | A proof is replayed on another chain or account | Anyone | Proofs commit to the keys and a domain string (`starknet-pq-register-v1`, `starknet-pq-rotate-v1`), not to the address or chain. A proof is only accepted inside a self-call of the account being changed | INV-3 | Open question 4 in SECURITY.md |
-| T19 | The class installed by the migration is not the reviewed `HybridMigratableAccount` | Wallet, malicious dapp | Not in the contract. `migrationCalls` passes `migratableClass` to `upgrade` as given; the kit checks the verifier class against its allow list, not this one | None | Open; see R5 |
+| T19 | The class installed by the migration is not the reviewed `HybridMigratableAccount` | Wallet, malicious dapp | Not in the contract. `migrationCalls` refuses a `migratableClass` outside its allow list: by default `KNOWN_MIGRATABLE_CLASSES` (testnet-v1 `HybridMigratableAccount` and testnet-v2 `HybridMigratableAccountV2`, which `signer/verifiers_check.mjs` keeps equal to the manifests), or the caller's `allowedMigratableClasses` instead. The `upgradeTo` class of `setPqKeyCalls` and `pqOnlyCalls` is checked the same way, against `KNOWN_V2_CLASSES` or the caller's `allowedUpgradeClasses` | None (kit) | Covered by the kit only; see R5 |
 | T20 | Before migration, a holder of the ECDSA key migrates the account first, to a Falcon key of their own | ECDSA key holder | None: before migration the account is an ordinary ECDSA account | None | Not covered: migration protects only accounts that migrate before their ECDSA key is exposed |
 
 ## Remaining risks
@@ -102,8 +102,10 @@ The invariants these threats rely on, with the tests that check each one, are in
   account can recover it. The switch check also tests one signature only; a candidate that fails
   on rare inputs passes.
 - R5 Nothing on chain limits which class `upgrade` or `set_verifier_class_hash` installs. The kit
-  checks verifier class hashes against its allow list (T16) but not the class it passes to
-  `upgrade` (T19), and a tool other than the kit checks neither.
+  checks both against allow lists: verifier classes (T16), and the class `upgrade` installs in a
+  migration or through `upgradeTo` (T19). The defaults are lists pinned in the kit; a list the
+  caller passes replaces the default, so its safety is the caller's. A tool other than the kit
+  checks neither.
 - R6 Lost wallet features. After migration the account has no guardian, no withdrawal limit, no
   hardware signer, no session keys and no outside execution, and current wallet extensions do not
   produce the Falcon half of the signature, so the account moves through scripts that hold both
