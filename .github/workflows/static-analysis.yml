@@ -1,0 +1,85 @@
+# Static analysis of the Cairo contracts, for the review preparation in
+# contracts/docs/audit-prep.md. Not a required check (scripts/merge.mjs REQUIRED_CHECKS).
+#   - scarb lint on the library code fails the job on any warning: the review scope has none today.
+#   - scarb lint on the tests, and the third-party Sierra analyzers, only report: their output is
+#     triaged by hand in audit-prep.md, and an analyzer that cannot read today's Sierra must not
+#     turn the PR red. Logs are kept as the run's artifact.
+name: static-analysis
+
+on:
+  pull_request:
+    paths:
+      - "contracts/**"
+      - "vendor/**"
+      - ".github/workflows/static-analysis.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cairo-static-analysis:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # 2.18.0 builds release testnet-v1's classes; 2.22.0 is the repository default.
+        scarb: ["2.18.0", "2.22.0"]
+    env:
+      # FuzzingLabs/sierra-analyzer master, 2025-04-22 (no release tags)
+      SIERRA_ANALYZER_REV: ec19e6c79c9c79e2f5ce072455e6622bc06309d5
+      SCOPE: HybridMigratableAccount VerifierSwitchGuard HybridShakeAccount HybridPoseidonAccount HybridShakeVerifierPfSmall
+    steps:
+      - uses: actions/checkout@v4
+      - uses: software-mansion/setup-scarb@v1
+        with:
+          scarb-version: ${{ matrix.scarb }}
+      - name: scarb lint, library code (fails on a warning)
+        if: matrix.scarb == '2.22.0'
+        working-directory: contracts
+        run: scarb lint --deny-warnings 2>&1 | grep -v "unknown manifest field" | tee ../lint-lib.log; test "${PIPESTATUS[0]}" -eq 0
+      - name: scarb lint, tests (report only)
+        if: matrix.scarb == '2.22.0'
+        working-directory: contracts
+        run: scarb lint --test 2>&1 | grep -v "unknown manifest field" > ../lint-tests.log || true; grep -c "^warn" ../lint-tests.log || true
+      - name: Build
+        working-directory: contracts
+        run: scarb build
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: ~/.cargo/bin/sierra-decompiler
+          key: sierra-analyzer-${{ env.SIERRA_ANALYZER_REV }}-ubuntu-24.04
+      - name: Install sierra-analyzer (pinned commit)
+        if: steps.cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: cargo install --git https://github.com/FuzzingLabs/sierra-analyzer --rev "$SIERRA_ANALYZER_REV" sierra-analyzer --bin sierra-decompiler
+      - name: sierra-analyzer detectors on the review scope (report only)
+        continue-on-error: true
+        run: |
+          mkdir -p sa
+          for c in $SCOPE; do
+            f="contracts/target/dev/pq_hybrid_${c}.contract_class.json"
+            set +e
+            timeout 600 sierra-decompiler -f "$f" -d --no-color > "sa/${c}.log" 2>&1
+            echo "$c exit $?" | tee -a sa/exit-codes.txt
+            set -e
+          done
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### scarb ${{ matrix.scarb }}"
+            [ -f lint-lib.log ] && echo "- scarb lint, library: $(grep -c '^warn' lint-lib.log || true) warnings"
+            [ -f lint-tests.log ] && echo "- scarb lint, tests: $(grep -c '^warn' lint-tests.log || true) warnings"
+            [ -f sa/exit-codes.txt ] && sed 's/^/- sierra-analyzer /' sa/exit-codes.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: static-analysis-scarb-${{ matrix.scarb }}
+          path: |
+            lint-*.log
+            sa/
+          if-no-files-found: ignore
