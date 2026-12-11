@@ -494,8 +494,14 @@ fn rotate_falcon_key_before_registration_is_rejected() {
 
 // ---------------------------------------------------------------- INV-7 verifier switch
 
-/// Accepts every signature. Counts its runs in the account's storage and, from its second run
-/// on, writes the mirrored ECDSA key slot that verifier classes read.
+// The switch's own check covers only the candidate's first run, inside `set_verifier_class_hash`.
+// Every later run (the guard's run in the same transaction, and every transaction after the
+// switch) is unchecked by the account; the guard re-reads only what the account reports on its run
+// (pointer, `Account_public_key`, Falcon key). A candidate is trusted code
+// (contracts/docs/verifier-replacement.md, threat model T11 and R3). The two candidates below
+// accept every signature, count their runs in the account's storage, and write one slot from
+// their second run on, which in a guarded switch is the guard's run.
+
 #[starknet::contract]
 mod MirrorWritingVerifier {
     use starknet::storage::{StoragePointerReadAccess, StoragePointerWriteAccess};
@@ -503,15 +509,15 @@ mod MirrorWritingVerifier {
     #[storage]
     struct Storage {
         ecdsa_public_key: felt252,
-        mirror_writer_runs: felt252,
+        slot_writer_runs: felt252,
     }
 
     #[external(v0)]
     fn is_valid_signature(
         ref self: ContractState, hash: felt252, signature: Array<felt252>,
     ) -> felt252 {
-        let runs = self.mirror_writer_runs.read();
-        self.mirror_writer_runs.write(runs + 1);
+        let runs = self.slot_writer_runs.read();
+        self.slot_writer_runs.write(runs + 1);
         if runs != 0 {
             self.ecdsa_public_key.write('other key');
         }
@@ -519,17 +525,34 @@ mod MirrorWritingVerifier {
     }
 }
 
-#[test]
-fn the_guard_rechecks_the_reported_keys_not_the_mirror() {
-    // The documented limit (contracts/docs/verifier-replacement.md, threat model R3): a candidate
-    // runs as trusted code. `set_verifier_class_hash` re-reads both ECDSA slots, the Falcon key and
-    // the pointer after the candidate's first run; the guard runs it again and re-reads only what
-    // the account reports (pointer, `Account_public_key`, Falcon key). If the guard or the account
-    // starts checking the mirror on that run, this test fails and the docs change with it.
+#[starknet::contract]
+mod AccountKeyWritingVerifier {
+    use starknet::storage::{StoragePointerReadAccess, StoragePointerWriteAccess};
+
+    #[storage]
+    struct Storage {
+        Account_public_key: felt252,
+        slot_writer_runs: felt252,
+    }
+
+    #[external(v0)]
+    fn is_valid_signature(
+        ref self: ContractState, hash: felt252, signature: Array<felt252>,
+    ) -> felt252 {
+        let runs = self.slot_writer_runs.read();
+        self.slot_writer_runs.write(runs + 1);
+        if runs != 0 {
+            self.Account_public_key.write('other key');
+        }
+        starknet::VALIDATED
+    }
+}
+
+/// One guarded switch transaction from a migrated account to `candidate`.
+fn guarded_switch(candidate: ClassHash) -> (ContractAddress, SyscallResult<Span<felt252>>) {
     let address = migrated();
     let (guard, _) = deploy_syscall(VerifierSwitchGuard::TEST_CLASS_HASH, 0, array![].span(), false)
         .unwrap_syscall();
-    let candidate: ClassHash = MirrorWritingVerifier::TEST_CLASS_HASH.try_into().unwrap();
     let calls = array![
         Call {
             to: address, selector: selector!("set_verifier_class_hash"),
@@ -540,14 +563,30 @@ fn the_guard_rechecks_the_reported_keys_not_the_mirror() {
             calldata: array![address.into(), candidate.into()].span(),
         },
     ];
-    transact(address, calls, hybrid_sig()).unwrap_syscall();
+    (address, transact(address, calls, hybrid_sig()))
+}
+
+#[test]
+fn the_guard_reverts_when_the_reported_ecdsa_key_changes_on_its_run() {
+    let candidate: ClassHash = AccountKeyWritingVerifier::TEST_CLASS_HASH.try_into().unwrap();
+    let (address, result) = guarded_switch(candidate);
+    assert_reverts_with(result, VerifierSwitchGuard::STATE_CHANGED, 0);
+    assert_migrated_state(address);
+}
+
+#[test]
+fn a_mirror_change_on_the_guard_run_is_not_seen() {
+    // Pins the documented limit. If the guard or the account starts checking the mirror after the
+    // switch's own check, this test fails and the docs change with it.
+    let candidate: ClassHash = MirrorWritingVerifier::TEST_CLASS_HASH.try_into().unwrap();
+    let (address, result) = guarded_switch(candidate);
+    result.unwrap_syscall();
     let m = IMigratableDispatcher { contract_address: address };
     assert_eq!(m.get_verifier_class_hash(), candidate);
     assert_eq!(m.get_ecdsa_public_key(), ECDSA_PK);
     assert_eq!(m.get_falcon_public_key(), falcon_pk());
     assert_eq!(probe(address).mirrored_ecdsa_public_key(), 'other key');
 }
-
 // ---------------------------------------------------------------- INV-8 only the account changes itself
 #[test]
 fn only_the_account_itself_can_change_keys_verifier_or_class() {

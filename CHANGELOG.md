@@ -9,7 +9,7 @@ current count is pinned in [`scripts/cairo_tests.mjs`](scripts/cairo_tests.mjs) 
 - Threat model and invariants: [`threat-model.md`](contracts/docs/threat-model.md) (assets, actors,
   trust boundaries, 20 threats with the code that answers each, remaining risks) and
   [`invariants.md`](contracts/docs/invariants.md) (12 invariants of the migratable account, each
-  with its tests). `tests_invariants.cairo` adds 16 tests; contract tests go from 184 to 200.
+  with its tests). `tests_invariants.cairo` adds 17 tests; contract tests go from 184 to 201.
 - Ryan Williams's fork work merged with his commits (his PRs #36 to #45, here
   [#17](https://github.com/0xjuno/starknet-pq-account/pull/17)): `HybridMigratableAccountV2` and
   `set_pq_key`, a dormant PQ key, PQ-only mode, Falcon-1024 and ML-DSA-44 verifiers, Scarb 2.22.0

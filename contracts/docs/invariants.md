@@ -140,11 +140,14 @@ re-reads what the account reports: the pointer, `Account_public_key` and the Fal
   `direct_switch_to_a_key_rewriting_candidate_reverts`, `direct_switch_to_an_incompatible_scheme_reverts`,
   `guard_before_the_switch_reverts`, `guard_naming_another_class_reverts`,
   `guard_called_by_someone_else_panics`
-- New: `the_guard_rechecks_the_reported_keys_not_the_mirror` pins the guard's limit: a candidate that
-  writes the mirror only on the guard's run passes, as `contracts/docs/verifier-replacement.md` says
+- New: `the_guard_reverts_when_the_reported_ecdsa_key_changes_on_its_run` (the guard's re-check
+  reverts the switch), `a_mirror_change_on_the_guard_run_is_not_seen` (pins the limit below, as
+  `contracts/docs/verifier-replacement.md` says)
 
-Not an invariant: storage slots other than the ones listed, and the mirror on the guard's run. A
-candidate runs as trusted code (threat model R3, T11).
+Not an invariant: the switch's own check covers only the candidate's first run. Every later run is
+unchecked by the account: the guard's run, where the guard re-reads only the pointer,
+`Account_public_key` and the Falcon key, and every transaction after the switch. Other slots are
+never checked. A candidate runs as trusted code (threat model R3, T11).
 
 ## INV-8 Only the account changes itself
 
@@ -219,5 +222,5 @@ classes. SECURITY.md question 2 asks the review to confirm it.
 ## Count
 
 12 contract invariants and one off-chain check. Only INV-4 needed no new test.
-`tests_invariants.cairo` adds 16 tests across the other eleven: gaps in INV-1, 2, 3, 5, 8, 9, 10, 11
-and 12, one missing case in INV-6, and the guard's documented limit in INV-7.
+`tests_invariants.cairo` adds 17 tests across the other eleven: gaps in INV-1, 2, 3, 5, 8, 9, 10, 11
+and 12, one missing case in INV-6, and the guard's re-check and its documented limit in INV-7.

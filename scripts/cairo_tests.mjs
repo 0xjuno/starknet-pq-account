@@ -17,8 +17,8 @@ import { fileURLToPath } from 'node:url'
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 /** Passing tests per package (2026-12-11, merge of the fork, scarb 2.22.0), plus the
- * 16 tests of tests_invariants.cairo (184 + 16, counted from the source) */
-export const EXPECTED = { contracts: 200, recovery: 9 }
+ * 17 tests of tests_invariants.cairo (184 + 17, counted from the source) */
+export const EXPECTED = { contracts: 201, recovery: 9 }
 
 const SUMMARY = /^test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored; (\d+) filtered out;/gm
 
