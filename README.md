@@ -180,7 +180,9 @@ its guarded switch ([`release/testnet-v1-evidence.json`](release/testnet-v1-evid
 The 29.6M in the summary at the top comes from other transfers on the same verifier: the Argent
 and Braavos accounts in [`bench/pf04`](bench/pf04/README.md) and the clean-checkout run
 (29,554,543 to 29,573,956 L2 gas); the 29.5M row is one transfer from the public demo account
-(29,546,703).
+(29,546,703). The browser transfer from the public demo account in the results below
+([0x2f21884a…](https://sepolia.voyager.online/tx/0x2f21884a1ba148cda0b314262958cd28f1e9dd58c191a2fd4a7e4c344b675b2)),
+sent from this release's page, used 28.0M (28,011,927).
 Falcon verification alone, measured with snforge, is in [`bench/pf04`](bench/pf04/README.md).
 
 One-time costs:
@@ -213,7 +215,7 @@ A switch to small pays for itself after about four transfers. Reproduce with
 | Hybrid-signed transfer from the migrated Braavos account | [0x1d8a44b1…](https://sepolia.voyager.online/tx/0x1d8a44b12bb51a2b5f74f2af21a1b623ed3c94a9d199a363e7137a2fb234c24) |
 | Public demo account switched to the small verifier through the guard | [0xd6518422…](https://sepolia.voyager.online/tx/0xd651842233b8f5448e0453674bef2bd95afa6c2b2cc64850be84b7e7b40547) |
 | Browser transfer from the public demo account, validated by small | [0x2f21884a…](https://sepolia.voyager.online/tx/0x2f21884a1ba148cda0b314262958cd28f1e9dd58c191a2fd4a7e4c344b675b2) |
-| Braavos 1.2.0 migrated to small from a clean checkout, default settings | [0x25ca0a05…](https://sepolia.voyager.online/tx/0x25ca0a053a4ffd8dc240845876fd42ca491f24c8753c9404cc8bdec55662118) |
+| Braavos 1.2.0 migrated to small from a clean checkout (2026-10-27, when small was the default) | [0x25ca0a05…](https://sepolia.voyager.online/tx/0x25ca0a053a4ffd8dc240845876fd42ca491f24c8753c9404cc8bdec55662118) |
 | OpenZeppelin account migrated to the current class `0x5faf94f2…` | [0x6c46221d…](https://sepolia.voyager.online/tx/0x6c46221d56fe476fa2df0a9bb306c7199ec14de1dd95adefe680428b5e595d8) |
 | Both keys rotated with proofs (`rotationCalls`, to index 1 of the same words) | [0x6013333d…](https://sepolia.voyager.online/tx/0x6013333d18033249e7b6c835aea5a6cd88a50d27efe6eb656b74eef6c765f76) |
 | Transfer signed by the rotated keys | [0x69197cda…](https://sepolia.voyager.online/tx/0x69197cdaf057cb803424e7fbff1177991d70f80f61951f55886593c08db8870) |
@@ -319,8 +321,9 @@ checks, read-only, that these words still give the keys stored on the account.
 
 ### Reproduce release `testnet-v1` from a clean checkout
 
-Requirements: Scarb 2.18.0, Node.js 24. No Python or falcon.py needed. These commands are the ones
-run for the clean-checkout evidence in `release/testnet-v1-evidence.json`.
+Requirements: Scarb 2.18.0, Node.js 24. No Python or falcon.py needed. These commands repeat the
+clean-checkout run in `release/testnet-v1-evidence.json` (2026-10-27). Small was the default
+verifier then; the baseline is the default now, so the commands set `PQ_VERIFIER` to small.
 
 ```sh
 git clone https://github.com/0xjuno/starknet-pq-account && cd starknet-pq-account
@@ -330,6 +333,7 @@ node scripts/release_manifest.mjs --check   # built classes = the pinned ones
 node scripts/release_manifest.mjs --chain   # read-only: all pinned classes are declared on Sepolia
 mkdir -p .keys   # put a funded Sepolia deployer here: deployer-ecdsa.json {"privateKey"}, deployer-address.txt
 cd signer
+export PQ_VERIFIER=shake-pf-small-v1          # the verifier of the 2026-10-27 run
 node wallet_migrate_demo.mjs --print-config  # verifier and migratable class it will use; sends nothing
 node wallet_migrate_demo.mjs braavos-1.2.0   # deploy a Braavos account, migrate it in place, test it
 ```
@@ -404,21 +408,22 @@ What changed and when, with the source of each figure: [CHANGELOG.md](CHANGELOG.
   with a key-possession proof, browser signing, passkey lock, one mnemonic for both keys.
 - 2026-11-02: key rotation and verifier switches are checked, after the Zealynx review.
 - 2026-11-04: a validator's staker and operational accounts migrated while staking on Sepolia.
-- 2026-11-16: release `testnet-v1` (small verifier, guarded switch, release manifest), wallet
-  integration guide, contract integration costs, and the review scope in SECURITY.md.
+- 2026-11-16: release `testnet-v1` (small verifier, guarded switch, release manifest), and what a
+  contract pays to check a migrated account's signature.
 - 2026-11-27: CI checks for repository rules, exact test counts and secrets.
 - 2026-12-11: fixes for two privately reported wallet kit issues, and the same index check in
   `recovery/`.
 
 **Started** (a first part is on `main`)
 
-- Independent review: scope, files and questions proposed in
-  [SECURITY.md](SECURITY.md#scope-proposed-for-an-independent-review); outside reports so far are
-  in its review history (Zealynx on the forum, two private reports). <!-- issue-link: Independent security review -->
+- Review scope proposed in [SECURITY.md](SECURITY.md#scope-proposed-for-an-independent-review)
+  (2026-11-16): files and questions for an independent review; outside reports so far are in its
+  review history (Zealynx on the forum, two private reports).
 - Key backup: the [`key-backup-v0`](contracts/docs/key-backup-v0.md) profile is a draft, with the
-  Argent X derivation checked against argent-x test vectors. <!-- issue-link: Key backup derivation as a pre-SNIP -->
-- Wallet integration: the kit and the [integration guide](contracts/docs/wallet-integration.md);
-  eleven wallet classes migrated on Sepolia by script, not yet integrated in a wallet. <!-- issue-link: Wallet team test build -->
+  Argent X derivation checked against argent-x test vectors. <!-- issue-link: Key backup profile v0: open questions -->
+- Wallet integration kit and [integration guide](contracts/docs/wallet-integration.md)
+  (2026-11-16): eleven wallet classes migrated on Sepolia by script, not yet integrated in a
+  wallet. <!-- issue-link: Wallet integration guide: questions from wallet teams -->
 
 **Planned**
 
