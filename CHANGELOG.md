@@ -6,6 +6,13 @@ current count is pinned in [`scripts/cairo_tests.mjs`](scripts/cairo_tests.mjs) 
 
 ## 2026-12-12
 
+- Release `testnet-v1.1`: the `testnet-v1` classes built with Scarb 2.22.0 (Sierra 1.10.0), the
+  candidate build for an independent review, not yet reviewed. Its five declarable classes are
+  declared on Sepolia, and the in-place migration (Argent 0.4.0 and 0.5.0, Braavos 1.2.0,
+  OpenZeppelin, Xverse) and the guarded switch were repeated on them
+  ([`release/README.md`](release/README.md#release-testnet-v11-the-review-candidate-build)). The
+  kit's allow lists hold both builds; scripts use `testnet-v1` unless `PQ_RELEASE=testnet-v1.1`.
+  `testnet-v1` is unchanged.
 - Review preparation: [`audit-prep.md`](contracts/docs/audit-prep.md) (static analysis of the
   review scope with each result classified: the tools that could run reported no issue in scope,
   and two Cairo analyzers could not read today's Sierra; measured coverage of the
