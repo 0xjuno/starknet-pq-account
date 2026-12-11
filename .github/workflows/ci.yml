@@ -30,6 +30,9 @@ jobs:
       - name: Kit verifier-switch gates
         working-directory: signer
         run: npm install --no-package-lock --no-audit --no-fund && node verifier_switch_check.mjs && node verifiers_check.mjs
+      - name: Kit key derivation and account inspection (offline)
+        working-directory: signer
+        run: node --test pq_keys.test.mjs pq_account_kit.test.mjs && node wallet_profiles_check.mjs
       - name: Built classes match the release manifest
         run: node scripts/release_manifest.mjs --check
       - name: docs/index.html is built from its template

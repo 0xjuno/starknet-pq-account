@@ -11,6 +11,12 @@
 //   "braavos" same computation as "pq"; Braavos does not publish its wallet code, so this
 //             matches third-party scripts only and is unconfirmed
 // The Falcon key always comes from the BIP39 seed, independent of the ECDSA profile.
+//
+// The account index i must be a JavaScript number, an integer from 0 to 2^31 - 1. It is written
+// as text twice: in the BIP32 path, which reads "01" as 1, and in the Falcon HKDF info, which
+// does not, so "01" gave the ECDSA key of index 1 with a different Falcon key. Strings such as
+// "0/1" or "1'" changed the BIP32 path itself. Anything but such a number is refused before
+// either key is derived.
 import { mnemonicToSeedSync, validateMnemonic } from "@scure/bip39";
 import { wordlist } from "@scure/bip39/wordlists/english";
 import { HDKey } from "@scure/bip32";
@@ -25,7 +31,14 @@ export const ECDSA_PROFILES = ["pq", "argentx", "braavos"];
 const utf8 = (s) => new TextEncoder().encode(s);
 const hex0x = (h) => (h.startsWith("0x") ? h : "0x" + h);
 
+function checkIndex(index) {
+  if (!Number.isSafeInteger(index) || index < 0 || index > 0x7fffffff) {
+    throw new RangeError(`account index must be an integer number from 0 to 2147483647 (got ${typeof index})`);
+  }
+}
+
 function starkKeyFromMaster(masterSeed, index) {
+  checkIndex(index);
   const node = HDKey.fromMasterSeed(masterSeed).derive(`m/44'/9004'/0'/0/${index}`);
   const ecdsaPrivateKey = hex0x(grindKey(node.privateKey));
   const ecdsaPublicKey = "0x" + BigInt(getStarkKey(ecdsaPrivateKey)).toString(16);
@@ -47,6 +60,7 @@ export function ethereumPrivateKey(seed) {
 export function deriveAccountKeys(mnemonic, index = 0, ecdsaProfile = "pq") {
   if (!validateMnemonic(mnemonic, wordlist)) throw new Error("invalid mnemonic");
   if (!ECDSA_PROFILES.includes(ecdsaProfile)) throw new Error(`unknown ECDSA profile ${ecdsaProfile}`);
+  checkIndex(index);
   const seed = mnemonicToSeedSync(mnemonic);
   const { ecdsaPrivateKey, ecdsaPublicKey } =
     ecdsaProfile === "argentx"

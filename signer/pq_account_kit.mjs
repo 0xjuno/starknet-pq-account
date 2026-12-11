@@ -189,6 +189,7 @@ export async function classifyClass(provider, classHash, sampleAddress) {
       out = { kind: "other" };
     }
     out.functions = f.size;
+    out.entrypoints = [...f.keys()];
   }
   classCache.set(key, out);
   return out;
@@ -204,10 +205,22 @@ const atLeast = (v, min) => {
  * Which wallet the account is and whether this kit can migrate it today.
  * needs: extra signatures the migration transaction requires besides the owner key.
  * drops: protections the user set up that the hybrid account does not keep.
+ * A settings reader the class's ABI lists is read without a fallback: if that read fails (RPC
+ * error, timeout) or replies in an unexpected shape, this throws and the caller retries, so a
+ * failed read never stands for "one owner", "no guardian" or "no limit". The older-version
+ * defaults apply only when the ABI does not list the reader.
  */
 export async function inspectAccount(provider, address) {
   const classHash = num.toHex(await provider.getClassHashAt(address, "latest"));
   const c = await classifyClass(provider, classHash, address);
+  const has = (entrypoint) => {
+    if (!Array.isArray(c.entrypoints)) throw new Error(`class ${classHash}: ABI entry points not read`);
+    return c.entrypoints.includes(entrypoint);
+  };
+  const count = (x, what) => {
+    if (typeof x !== "bigint") throw new Error(`unexpected ${what} reply`);
+    return x;
+  };
   const info = { address, classHash, kind: c.kind, version: c.version, migratable: false, needs: [], drops: [], reason: "" };
   switch (c.kind) {
     case "pq-hybrid":
@@ -216,13 +229,16 @@ export async function inspectAccount(provider, address) {
     case "argent": {
       // 0.4+ calls perform_upgrade, 0.3.x calls execute_after_upgrade; both are implemented.
       if (!atLeast(c.version, "0.3.0")) { info.reason = `Argent ${c.version}: no upgrade callback`; break; }
-      const owners = (await view(provider, address, "get_owners_guids").catch(() => [1n]))[0];
+      // A class without these readers is older: one owner (no get_owners_guids), a STARK owner
+      // (no get_owner_type), one guardian slot read by get_guardian.
+      const owners = has("get_owners_guids") ? count((await view(provider, address, "get_owners_guids"))[0], "get_owners_guids") : 1n;
       if (owners > 1n) { info.reason = "Argent account with several owners"; break; }
-      const ownerType = await view(provider, address, "get_owner_type").catch(() => [0n]);
+      const ownerType = has("get_owner_type") ? await view(provider, address, "get_owner_type") : [0n];
       if (ownerType[0] !== 0n) { info.reason = "Argent owner is not a STARK key"; break; }
-      const guardians = await view(provider, address, "get_guardians_guids")
-        .then((r) => r[0])
-        .catch(() => view(provider, address, "get_guardian").then((r) => (r[0] === 0n ? 0n : 1n)));
+      let guardians;
+      if (has("get_guardians_guids")) guardians = (await view(provider, address, "get_guardians_guids"))[0];
+      else if (has("get_guardian")) guardians = (await view(provider, address, "get_guardian"))[0] === 0n ? 0n : 1n;
+      else { info.reason = `Argent ${c.version}: no guardian reader in the ABI`; break; }
       if (guardians !== 0n) {
         info.needs.push("guardian co-signature");
         info.drops.push("Argent guardian (account recovery and escape)");
@@ -233,13 +249,14 @@ export async function inspectAccount(provider, address) {
     case "braavos": {
       const s = await view(provider, address, "get_signers"); // [n, stark..., m, secp256r1..., k, webauthn...]
       const nStark = Number(s[0]), nSecp = Number(s[1 + nStark]), nWebauthn = Number(s[2 + nStark + nSecp]);
+      if (![nStark, nSecp, nWebauthn].every(Number.isInteger)) throw new Error("unexpected get_signers reply");
       const threshold = (await view(provider, address, "get_multisig_threshold"))[0];
       if (nStark !== 1) info.reason = `Braavos with ${nStark} STARK signers`;
       else if (nSecp + nWebauthn > 0) info.reason = "Braavos with a hardware or passkey signer (would be dropped)";
       else if (threshold !== 0n) info.reason = "Braavos multisig";
       else {
         info.migratable = true;
-        const limit = await view(provider, address, "get_withdrawal_limit_low").catch(() => [0n]);
+        const limit = has("get_withdrawal_limit_low") ? await view(provider, address, "get_withdrawal_limit_low") : [0n];
         if (limit[0] !== 0n) info.drops.push("Braavos daily withdrawal limit");
       }
       break;

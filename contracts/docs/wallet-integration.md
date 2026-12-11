@@ -19,7 +19,7 @@ to offer their users an in-place move to post-quantum signatures.
 
 | Step | What the wallet does | Kit function |
 | --- | --- | --- |
-| 1. Check | Read the account's class and settings; decide whether it can move today, and what it would lose | `inspectAccount(provider, address)` |
+| 1. Check | Read the account's class and settings; decide whether it can move today, and what it would lose. If a settings read fails, it throws: retry, do not continue without it | `inspectAccount(provider, address)` |
 | 2. Explain | Show `info.drops` (for example an Argent guardian) and `info.needs` (a guardian co-signature) before asking for consent | — |
 | 3. Derive | Derive both keys from the user's words; the Falcon key comes from the same seed | `deriveAccountKeys(words, index, profile)`, `prepareKeys(keys, roots)` |
 | 4. Migrate | Build the wallet-specific migration and sign it with the **current** ECDSA key | `migrationCalls(info, keys, { migratableClass, verifierClass })` |
@@ -78,7 +78,9 @@ Sepolia: [`wallet-coverage.md`](wallet-coverage.md).
 
 The Falcon-512 key is the same for every profile: HKDF-SHA512 over the BIP39 seed with salt
 `starknet-pq-backup-v0.1` and info `falcon-512/noble/account/{i}`, 48 bytes, as the seed of
-`falcon512.keygen`. Details and test evidence: [`key-backup-v0.md`](key-backup-v0.md).
+`falcon512.keygen`. `{i}` is the account index as a JavaScript number, an integer from 0 to
+2^31 - 1; `deriveAccountKeys` refuses a string such as `"01"`. Details and test evidence:
+[`key-backup-v0.md`](key-backup-v0.md).
 `node signer/wallet_profiles_check.mjs` checks the Argent derivation against argent-x's own test
 vectors.
 

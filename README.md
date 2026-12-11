@@ -364,6 +364,10 @@ node consumer_sepolia.mjs       # what a contract pays to check a migrated accou
 - Carlos ([Zealynx](https://zealynx.io)) reviewed the migratable account at `1345ece` and
   found the two gaps fixed in `5a1269f`: key rotations without a possession proof, and verifier
   switches without a validity check ([forum thread](https://community.starknet.io/t/116448)).
+- [cloudtrain16](https://github.com/cloudtrain16) reported two issues in the wallet kit at
+  `b92ee9c`, fixed in `ab17186` and `a0748ba`: an account index given as text gave the same ECDSA
+  key with a different Falcon key, and `inspectAccount` read a failed settings call as the
+  permissive default.
 - Built on [OpenZeppelin cairo-pq-verifiers](https://github.com/OpenZeppelin/cairo-pq-verifiers)
   (MIT), [falcon.py](https://github.com/tprest/falcon.py) (MIT) and
   [@noble/post-quantum](https://github.com/paulmillr/noble-post-quantum) (MIT). See
