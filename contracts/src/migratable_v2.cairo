@@ -25,7 +25,45 @@
 //!
 //! EXPERIMENTAL AND UNAUDITED. Testnet / demo use only.
 
-use starknet::ClassHash;
+use starknet::{ClassHash, ContractAddress};
+
+/// The upgrade guard mark. A class that returns this or more from `upgrade_guard_version`
+/// promises two things: its own `upgrade` makes the same checks as this one, and its
+/// `is_falcon_registered` reads any stored PQ key the scheme verifiers use as registered.
+/// `upgrade` installs only classes with the mark, so every later class keeps the check too.
+pub const UPGRADE_GUARD_VERSION: u32 = 1;
+
+/// Called by `upgrade` right after `replace_class_syscall`: whether the account's new class
+/// carries the upgrade guard mark. False when it has no `upgrade_guard_version` (earlier classes,
+/// including earlier builds of this one) or returns less than `UPGRADE_GUARD_VERSION`.
+pub fn has_upgrade_guard(account: ContractAddress) -> bool {
+    match starknet::syscalls::call_contract_syscall(
+        account, selector!("upgrade_guard_version"), array![].span(),
+    ) {
+        Result::Ok(ret) => {
+            if ret.len() != 1 {
+                return false;
+            }
+            let version: Option<u32> = (*ret.at(0)).try_into();
+            match version {
+                Option::Some(v) => v >= UPGRADE_GUARD_VERSION,
+                Option::None => false,
+            }
+        },
+        Result::Err(_) => false,
+    }
+}
+
+/// Called by `upgrade` right after `replace_class_syscall`: whether the account, through its new
+/// class, still reads its stored PQ key as registered.
+pub fn registered_after_upgrade(account: ContractAddress) -> bool {
+    match starknet::syscalls::call_contract_syscall(
+        account, selector!("is_falcon_registered"), array![].span(),
+    ) {
+        Result::Ok(ret) => ret.len() == 1 && *ret.at(0) == 1,
+        Result::Err(_) => false,
+    }
+}
 
 /// `perform_upgrade` payload for Argent-style upgrades (`upgrade(class_hash, data)`).
 #[derive(Drop, Serde)]
@@ -63,6 +101,7 @@ pub trait IMigratableV2<TState> {
     fn get_falcon_public_key(self: @TState) -> Array<felt252>;
     fn get_verifier_class_hash(self: @TState) -> ClassHash;
     fn is_falcon_registered(self: @TState) -> bool;
+    fn upgrade_guard_version(self: @TState) -> u32;
 }
 
 #[starknet::contract(account)]
@@ -89,6 +128,8 @@ pub mod HybridMigratableAccountV2 {
     pub const INCOMPATIBLE_VERIFIER: felt252 = 'Migratable: verifier rejects';
     pub const STATE_CHANGED: felt252 = 'Migratable: state changed';
     pub const NO_ECDSA_KEY: felt252 = 'Migratable: no ecdsa key';
+    pub const UPGRADE_UNREGISTERS: felt252 = 'Migratable: upgrade unregisters';
+    pub const UPGRADE_UNGUARDED: felt252 = 'Migratable: unguarded class';
 
     #[storage]
     struct Storage {
@@ -294,10 +335,15 @@ pub mod HybridMigratableAccountV2 {
             self.emit(VerifierChanged { verifier_class_hash });
         }
 
-        /// Class upgrade. Hybrid-signed self-call. Not checked: the class it installs is trusted.
+        /// Class upgrade. Hybrid-signed self-call. The class it installs must carry the upgrade
+        /// guard mark (`upgrade_guard_version`) and still read the stored PQ key as registered;
+        /// otherwise it is trusted.
         fn upgrade(ref self: ContractState, new_class_hash: ClassHash) {
             self._assert_only_self();
             starknet::syscalls::replace_class_syscall(new_class_hash).unwrap_syscall();
+            let account = get_contract_address();
+            assert(super::has_upgrade_guard(account), UPGRADE_UNGUARDED);
+            assert(super::registered_after_upgrade(account), UPGRADE_UNREGISTERS);
         }
 
         fn get_ecdsa_public_key(self: @ContractState) -> felt252 {
@@ -316,6 +362,10 @@ pub mod HybridMigratableAccountV2 {
 
         fn is_falcon_registered(self: @ContractState) -> bool {
             self._registered()
+        }
+
+        fn upgrade_guard_version(self: @ContractState) -> u32 {
+            super::UPGRADE_GUARD_VERSION
         }
     }
 

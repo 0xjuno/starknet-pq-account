@@ -82,6 +82,7 @@ pub trait IDormant<TState> {
     fn get_falcon_public_key(self: @TState) -> Array<felt252>;
     fn get_verifier_class_hash(self: @TState) -> ClassHash;
     fn is_falcon_registered(self: @TState) -> bool;
+    fn upgrade_guard_version(self: @TState) -> u32;
 }
 
 #[starknet::contract(account)]
@@ -114,6 +115,8 @@ pub mod HybridDormantAccount {
     pub const INVALID_VERIFIER: felt252 = 'Dormant: invalid verifier';
     pub const STATE_CHANGED: felt252 = 'Dormant: state changed';
     pub const NO_ECDSA_KEY: felt252 = 'Dormant: no ecdsa key';
+    pub const UPGRADE_UNREGISTERS: felt252 = 'Dormant: upgrade unregisters';
+    pub const UPGRADE_UNGUARDED: felt252 = 'Dormant: unguarded class';
 
     #[storage]
     struct Storage {
@@ -299,12 +302,16 @@ pub mod HybridDormantAccount {
             self.emit(Activated { verifier_class_hash });
         }
 
-        /// Class upgrade, once active (hybrid-signed self-call). Not checked: the class it
-        /// installs is trusted. Blocked while dormant by `__validate__`.
+        /// Class upgrade, once active (hybrid-signed self-call). Blocked while dormant by
+        /// `__validate__`. The class it installs must carry the upgrade guard mark
+        /// (`upgrade_guard_version`) and still read the stored PQ key as registered.
         fn upgrade(ref self: ContractState, new_class_hash: ClassHash) {
             self._assert_only_self();
             assert(self._registered(), NOT_REGISTERED);
             starknet::syscalls::replace_class_syscall(new_class_hash).unwrap_syscall();
+            let account = get_contract_address();
+            assert(crate::migratable_v2::has_upgrade_guard(account), UPGRADE_UNGUARDED);
+            assert(crate::migratable_v2::registered_after_upgrade(account), UPGRADE_UNREGISTERS);
         }
 
         fn get_commitment(self: @ContractState) -> felt252 {
@@ -333,6 +340,10 @@ pub mod HybridDormantAccount {
 
         fn is_falcon_registered(self: @ContractState) -> bool {
             self._registered()
+        }
+
+        fn upgrade_guard_version(self: @ContractState) -> u32 {
+            crate::migratable_v2::UPGRADE_GUARD_VERSION
         }
     }
 
