@@ -1,0 +1,87 @@
+# Changelog
+
+What changed on `main`, newest first, in short entries. Dates are UTC. Coverage figures link the
+survey file they come from. Contract test counts are `scarb cairo-test` in `contracts/`; the
+current count is pinned in [`scripts/cairo_tests.mjs`](scripts/cairo_tests.mjs) and checked in CI.
+
+## 2026-12-11
+
+- Wallet kit: fixes for two privately reported low-severity issues; its key and inspection tests
+  now run in CI ([#6](https://github.com/0xjuno/starknet-pq-account/pull/6), review history in
+  [SECURITY.md](SECURITY.md#review-history)).
+- `recovery/` refuses an account index of 2^31 or more, the same range as `signer/pq_keys.mjs`
+  ([#7](https://github.com/0xjuno/starknet-pq-account/pull/7)); its tests go from 7 to 9.
+- [`key-backup-v0.md`](contracts/docs/key-backup-v0.md) states the seed as `BIP39(mnemonic, "")`:
+  the BIP39 passphrase is empty, as in the code (#7).
+
+## 2026-11-27
+
+- CI guardrails: repository rules checker, exact test counts (contracts 109, recovery 7), secret
+  scan and lint jobs ([#5](https://github.com/0xjuno/starknet-pq-account/pull/5)).
+
+## 2026-11-19
+
+- Credits: the Zealynx reviewer's name corrected ([#4](https://github.com/0xjuno/starknet-pq-account/pull/4)).
+
+## 2026-11-16: release `testnet-v1`
+
+- Release [`testnet-v1`](https://github.com/0xjuno/starknet-pq-account/releases/tag/testnet-v1):
+  Ryan Williams' work from his fork (2026-10-26 to 2026-10-29), merged as he wrote it: the
+  Provably Fast small verifier, the guarded switch, the release manifest. One allow list, the
+  OpenZeppelin baseline as the default, the migratable class of 2026-11-16
+  ([#1](https://github.com/0xjuno/starknet-pq-account/pull/1)). `set_verifier_class_hash` now
+  re-reads both keys and the pointer after running the candidate (`4832ddd`). Contract tests 65
+  to 105.
+- Demo page: clearer layout, current costs, links to the release
+  ([#2](https://github.com/0xjuno/starknet-pq-account/pull/2)).
+- Wallet integration guide, SECURITY.md with a proposed review scope, and mainnet figures of
+  2026-11-16 (`e728b27`). Staked BTC in accounts this kit migrates: 564 of 621 BTC (90.7%) on
+  2026-10-19, 631 of 686 BTC (92.0%) on 2026-11-16
+  ([`btc-staking-coverage-2026-10-19.json`](signer/survey/btc-staking-coverage-2026-10-19.json),
+  [`btc-staking-coverage-2026-11-16.json`](signer/survey/btc-staking-coverage-2026-11-16.json)).
+  Recent mainnet senders on a class this kit migrates: 90.5% of 400 on 2026-10-19, 87.5% of 400
+  on 2026-11-16 ([`mainnet-summary-2026-10-19.json`](signer/survey/mainnet-summary-2026-10-19.json),
+  [`mainnet-summary-2026-11-16.json`](signer/survey/mainnet-summary-2026-11-16.json)).
+- Contract integration: what a dapp pays to check a migrated account's signature
+  ([#3](https://github.com/0xjuno/starknet-pq-account/pull/3),
+  [`consumer-gas-2026-11-17.json`](signer/survey/consumer-gas-2026-11-17.json)). Contract tests
+  105 to 109.
+
+## 2026-11-04
+
+- Validators: mainnet census, and a validator's staker and operational accounts migrated while
+  staking on Sepolia (`ded561a`, `2e0d4ca`, [`validators.md`](contracts/docs/validators.md),
+  [`validator-coverage-2026-11-04.json`](signer/survey/validator-coverage-2026-11-04.json)).
+
+## 2026-11-02
+
+- Key rotation and verifier switches are checked, after the Zealynx review of `1345ece`
+  (`5a1269f`). Contract tests 54 to 65.
+- Wallet coverage: accounts of all eleven wallet classes migrated again, to the new class
+  (`e5324c0`).
+- From Ryan Williams' fork (written 2026-10-27 and 2026-10-28): demo scripts pay a tip so Sepolia
+  does not evict transactions; the SHAKE verifier is described as round-three Falcon-512, not
+  FIPS 206 (`4beed2e`, `cf172cc`, `b072f1b`).
+
+## 2026-10-19
+
+- The proof-less `register_falcon_public_key` path is removed from the migratable class
+  (`1345ece`). Contract tests 52 to 54.
+- Wallet integration kit and Argent 0.3.x through its upgrade callbacks (`1b3cdfc`, contract
+  tests 49 to 52), then Xverse and OKX: eleven wallet classes (`fc50782`). Staked BTC coverage
+  first measured: 564 of 621 BTC (90.7%).
+- Quantum emergency recovery research prototype; Stwo proofs of both wallet profiles are generated
+  and verified in CI (`6149f0a` to `8654739`). Recovery tests: 7.
+- Kit safety gates and security notes (`1bb3533`); contract and recovery tests run on every push
+  (`d449287`).
+
+## 2026-10-17
+
+- Argent and Braavos accounts migrate, with a key-possession proof (`f7bce1e`). Contract tests 38
+  to 49.
+
+## 2026-10-16
+
+- First version: hybrid ECDSA + Falcon-512 accounts with in-place migration, browser signing with
+  noble Falcon-512, ECDSA key rotation and negative tests, mainnet costs, a public demo account,
+  passkey lock (`9800398` to `f4054d1`). Contract tests 23 to 38.

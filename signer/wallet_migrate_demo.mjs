@@ -10,8 +10,8 @@
 // Idempotent; resumes from .keys/wallet-matrix-state.json.   node wallet_migrate_demo.mjs [name ...]
 // PQ_MATRIX_RUN=<tag> starts a separate run (own state file and fresh words), e.g. after a new
 // HybridMigratableAccount class. The verifier and the migratable class are pinned in
-// release/testnet-v1.json (verifiers.mjs): PQ_VERIFIER=<id> picks the verifier, default the small
-// Provably Fast verifier; PQ_VERIFIER_CLASS=<hash> also works if that hash is pinned.
+// release/testnet-v1.json (verifiers.mjs): PQ_VERIFIER=<id> picks the verifier, default the
+// manifest's default_verifier (the OpenZeppelin baseline); PQ_VERIFIER_CLASS=<hash> also works if that hash is pinned.
 // --print-config prints the choice and sends nothing.
 import { Account, CallData, RpcProvider, Signer, cairo, constants, ec, hash, num } from "starknet";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
