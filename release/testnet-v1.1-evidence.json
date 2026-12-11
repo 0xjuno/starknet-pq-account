@@ -249,5 +249,11 @@
         "balanceDropEqualsFee": true
       }
     }
-  }
+  },
+  "label_check": "In both runs (testnet-v1 matrix of 2026-11-16 and this one), each account ran its listed wallet class at the block before its migration (starknet_getClassHashAt), 2026-12-12",
+  "repeat_transfers_argent_0_5_0": [
+    { "tx": "0x6822c2ac25f8f4cf9d27af2fd33575e24682890c74c6072d94193e87ccdaa11", "status": "SUCCEEDED", "l2_gas": 53947303 },
+    { "tx": "0x33ae24e4c8c9a70459af56c4c31adf192c0028a0527aa35b5fcc0108c9c7b2b", "status": "SUCCEEDED", "l2_gas": 53947343 },
+    { "tx": "0x5780a3c54f970abd7d01db97adf15c534ad610f6af627a08f5dbaabc3588961", "status": "SUCCEEDED", "l2_gas": 53952793 }
+  ]
 }

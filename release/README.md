@@ -133,8 +133,13 @@ same verifier (`testnet-v1`: wallet matrix of 2026-11-16 on `0x5faf94f2…`):
 | Hybrid transfer, baseline verifier (five accounts) | 49.6M to 53.95M | 49.6M to 53.95M |
 
 Every `testnet-v1.1` value lies within the spread the `testnet-v1` runs show for the same kind of
-transaction (transfers of 49.6M and 53.95M occur in both builds, and the two Argent 0.4.0 class
-migrations show the same two values in swapped order). The guarded switch on `testnet-v1.1` used 111.3M L2 gas to small and 143.1M back to the
+transaction: transfers of 49.6M and 53.95M occur in both builds, and the Argent 0.4.0 and Xverse
+migrations take the same two values in swapped order. The labels were checked: in both runs each
+account ran its listed wallet class in the block before its migration (`starknet_getClassHashAt`).
+The value follows the account, not the build: three more transfers from the `testnet-v1.1` Argent
+0.5.0 account used 53,947,303, 53,947,343 and 53,952,793 L2 gas, the same value as its first
+transfer, while other accounts of the same build used 49.6M. Why an account lands on one value or
+the other was not checked. The guarded switch on `testnet-v1.1` used 111.3M L2 gas to small and 143.1M back to the
 baseline, and a transfer on small 29.6M. There is no guarded switch on record for the
 `testnet-v1` class `0x5faf94f2…`: the 81M to 87M in the README's cost table and in
 `testnet-v1-evidence.json` ran on an earlier account class, before the account itself checked the

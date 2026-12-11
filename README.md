@@ -210,6 +210,8 @@ One-time costs:
 | Guarded verifier switch, either direction | 81–87M | about 1.64 STRK, $0.076 | `bench/pf06`, public demo switch |
 | Declare `HybridShakeVerifierPfSmall` (once per network) | 5.44 x 10^9 | about 102.7 STRK, $4.77 (103.5 STRK paid on Sepolia) | `bench/pf04/sepolia.json` |
 
+The guarded switch row is from an earlier account class, before the account checked the switch itself; on the current class the switch used 111.3M L2 gas to small and 143.1M back to the baseline (release `testnet-v1.1`, [`release/README.md`](release/README.md#release-testnet-v11-the-review-candidate-build)).
+
 A switch to small pays for itself after about four transfers. Reproduce with
 `node signer/mainnet_cost.mjs` (read-only).
 
