@@ -25,6 +25,8 @@ mod tests_falcon1024_fixture;
 #[cfg(test)]
 mod tests_guard;
 #[cfg(test)]
+mod tests_invariants;
+#[cfg(test)]
 mod tests_pf;
 #[cfg(test)]
 mod tests_pq_only;
