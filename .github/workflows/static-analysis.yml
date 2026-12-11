@@ -83,3 +83,28 @@ jobs:
             lint-*.log
             sa/
           if-no-files-found: ignore
+
+  # The wallet kit files in the review scope (SECURITY.md). Report only, like the analyzers above.
+  kit-static-analysis:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install semgrep (pinned version)
+        run: python -m pip install --quiet semgrep==1.95.0
+      - name: semgrep p/javascript and p/nodejs on the kit (report only)
+        continue-on-error: true
+        run: |
+          semgrep scan --metrics=off --config p/javascript --config p/nodejs \
+            signer/pq_account_kit.mjs signer/pq_keys.mjs --json --output semgrep-kit.json || true
+          python3 -c "import json; d=json.load(open('semgrep-kit.json')); r=d.get('results', []); print(len(r), 'results'); [print(x['check_id'], x['path'], x['start']['line']) for x in r]" | tee semgrep-kit.txt
+          echo "- semgrep on the kit: $(head -1 semgrep-kit.txt)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: static-analysis-kit
+          path: semgrep-kit.*
+          if-no-files-found: ignore
