@@ -122,9 +122,13 @@ reverts and the old account stays as it was.
 | A flaw in the Falcon implementation or in lattice assumptions | Yes | Every transaction also needs the classical ECDSA signature. |
 | Lost device or key files | Yes | One 24-word mnemonic restores both keys. |
 | Someone else swaps the verifier, rotates keys or upgrades the class | Yes | All of these are self-calls that need a hybrid-signed transaction. |
-| The owner rotates to a key they cannot sign with, or to a verifier that cannot read the keys | Yes | The call checks a signature with the result and reverts if it fails. |
+| The owner rotates to a key they cannot sign with | Yes | The rotation needs a signature by the new key pair and reverts without it. |
+| The owner switches to a verifier that cannot read the keys | Partly | The switch checks the transaction's own signature under the new verifier and reverts if it fails; a verifier that fails only on rare inputs passes. |
 | Bridges (StarkGate, BTC wrappers), Ethereum settlement, data availability | No | Outside the account; see StarkWare's migration register. |
 | Bugs in this code | No | Unaudited. Testnet only. |
+
+The full threat model, with the code behind each row and the remaining risks:
+[`contracts/docs/threat-model.md`](contracts/docs/threat-model.md).
 
 ## Security notes
 
@@ -359,7 +363,7 @@ commit `5145a818c9512b4a443507d3375e75dae3076af6`.
 ```sh
 cd contracts
 scarb build
-scarb cairo-test          # 184 tests
+scarb cairo-test          # 199 tests
 
 cd ../signer
 npm install
