@@ -7,6 +7,10 @@ measured on Sepolia.
 
 > Experimental. Not yet audited. Sepolia only.
 
+Which contract shapes break or change for migrated accounts (fixed `r, s`, a length fixed at 2,
+your own ECDSA check, SRC-9, interface ids, class hash allowlists), how to fix each one, and a
+read-only scanner for deployed code: [`integration-compat.md`](integration-compat.md).
+
 ## What changes
 
 - The address stays the same. The account's signature grows from 2 felts (`[r, s]`) to 62:

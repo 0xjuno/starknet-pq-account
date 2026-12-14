@@ -4,6 +4,16 @@ What changed on `main`, newest first, in short entries. Dates are UTC. Coverage 
 survey file they come from. Contract test counts are `scarb cairo-test` in `contracts/`; the
 current count is pinned in [`scripts/cairo_tests.mjs`](scripts/cairo_tests.mjs) and checked in CI.
 
+## 2026-12-14
+
+- Contract compatibility guide [`integration-compat.md`](contracts/docs/integration-compat.md): the
+  patterns from forum thread /t/116470 that break or change when an account migrates (two-felt
+  signatures, a length fixed at 2, checking the ECDSA key yourself, the get_public_key fallback,
+  the validate gas limit, SRC-9, interface ids, class hash allowlists), plus camelCase calls, result
+  checks and signatures made before migration, each with a fix and what backs it. Read-only scanner
+  [`scripts/compat_scan.mjs`](scripts/compat_scan.mjs) (Sierra decoder, 12 rules, 17 offline tests in
+  `scripts/compat_scan_test.mjs`) and its first mainnet scan of 37 contracts.
+
 ## 2026-12-12
 
 - Release `testnet-v1.1`: the `testnet-v1` classes built with Scarb 2.22.0 (Sierra 1.10.0), the

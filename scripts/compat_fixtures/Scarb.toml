@@ -1,0 +1,14 @@
+[package]
+name = "compat_fixtures"
+version = "0.1.0"
+edition = "2024_07"
+cairo-version = "2.18.0"
+license = "MIT"
+description = "Small contracts with the patterns compat_scan.mjs looks for. Test fixtures only, never deploy."
+
+[dependencies]
+starknet = "2.18.0"
+
+[[target.starknet-contract]]
+sierra = true
+casm = false

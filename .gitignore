@@ -25,3 +25,4 @@ bench/pf13/correctness/src/vectors.cairo
 bench/pf13/correctness/src/cache_tests.cairo
 bench/pf13/correctness/src/acvp.cairo
 bench/**/target/
+scripts/compat_fixtures/target/
