@@ -248,8 +248,11 @@ Symptom: a contract that calls `isValidSignature` or `supportsInterface` reverts
 accounts, which implement only the snake_case names. Note that Braavos 1.2.0 already has
 no `isValidSignature` (table above), so such a contract fails for some users today.
 
-Fix: call the snake_case name (`is_valid_signature`, `supports_interface`). On our side, adding the
-camelCase aliases to the account class is an open item.
+Fix: call the snake_case names (`is_valid_signature`, `supports_interface`); every account class in
+the table answers them, so this works today without waiting for anything on our side.
+
+Planned (candidate, not scheduled): camelCase aliases on the migrated account class. Adding them
+changes the class hash, so it waits for the next release rather than the build now under review.
 
 Scanner rule: `camel_case_only` (camelCase selector called, snake_case not).
 
@@ -323,9 +326,11 @@ compiler's own debug names for every libfunc of the five fixtures.
   hand-written curve code without those constants is missed.
 - `own_ecdsa_*` also fires on other stark-curve proofs (an EC-VRF verifier in the first scan).
 - `isv_result_not_valid` cannot tell a deliberate pass-through from a weak check.
-- Measured in the first scan: 1 false positive in 7 findings checked by hand. Of the 6 contracts in
-  the signature category, all checked by hand, 1 pattern was missed (the dynamic call below). The
-  other 31 contracts with no finding were not checked by hand, so the miss rate there is unknown.
+- Measured in the first scan: 1 false positive in 7 findings checked by hand. Of the 32 contracts
+  with no finding, 5 were drawn at random (the first five by SHA-256 of a fixed seed and the
+  contract's label) and checked by hand: 4 hold none of the patterns (3 against their source, 1
+  against its ABI because no official source is published) and 1 is the dynamic call below, so 1
+  miss in 5. The other 27 were not checked by hand.
 - The rules see the contract, not whose key it checks. A fixed `(r, s)` checked against a service's
   key (a price quote, an attestation) is the pattern but does not affect migrated users.
 
