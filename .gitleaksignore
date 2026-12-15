@@ -38,3 +38,29 @@ bb193b5d5d2675cf0605ef64c2dd7434b5dec956:bench/pf14/gas/gen_tests.py:generic-api
 bb193b5d5d2675cf0605ef64c2dd7434b5dec956:signer/pq_keys.mjs:generic-api-key:27
 bb193b5d5d2675cf0605ef64c2dd7434b5dec956:signer/pq_keys.mjs:generic-api-key:28
 bb193b5d5d2675cf0605ef64c2dd7434b5dec956:contracts/src/tests_scheme.cairo:generic-api-key:8
+# Krusty KMS Falcon-512 reproduction vectors (signer/test/vectors/krusty-falcon-512.json): each
+# keygen_seed is HMAC-SHA512 output derived from a public BIP-39 test phrase (the BIP-39 and
+# Trezor test mnemonics, listed in the same case), published as a test vector on purpose.
+# Reviewed 2026-12-15.
+signer/test/vectors/krusty-falcon-512.json:generic-api-key:20
+signer/test/vectors/krusty-falcon-512.json:generic-api-key:59
+signer/test/vectors/krusty-falcon-512.json:generic-api-key:98
+signer/test/vectors/krusty-falcon-512.json:generic-api-key:137
+signer/test/vectors/krusty-falcon-512.json:generic-api-key:176
+signer/test/vectors/krusty-falcon-512.json:generic-api-key:215
+signer/test/vectors/krusty-falcon-512.json:generic-api-key:254
+signer/test/vectors/krusty-falcon-512.json:generic-api-key:293
+signer/test/vectors/krusty-falcon-512.json:generic-api-key:332
+signer/test/vectors/krusty-falcon-512.json:generic-api-key:371
+signer/test/vectors/krusty-falcon-512.json:generic-api-key:410
+6cf80433c345b2431d6d99f600712f9444096cf6:signer/test/vectors/krusty-falcon-512.json:generic-api-key:137
+6cf80433c345b2431d6d99f600712f9444096cf6:signer/test/vectors/krusty-falcon-512.json:generic-api-key:176
+6cf80433c345b2431d6d99f600712f9444096cf6:signer/test/vectors/krusty-falcon-512.json:generic-api-key:20
+6cf80433c345b2431d6d99f600712f9444096cf6:signer/test/vectors/krusty-falcon-512.json:generic-api-key:215
+6cf80433c345b2431d6d99f600712f9444096cf6:signer/test/vectors/krusty-falcon-512.json:generic-api-key:254
+6cf80433c345b2431d6d99f600712f9444096cf6:signer/test/vectors/krusty-falcon-512.json:generic-api-key:293
+6cf80433c345b2431d6d99f600712f9444096cf6:signer/test/vectors/krusty-falcon-512.json:generic-api-key:332
+6cf80433c345b2431d6d99f600712f9444096cf6:signer/test/vectors/krusty-falcon-512.json:generic-api-key:371
+6cf80433c345b2431d6d99f600712f9444096cf6:signer/test/vectors/krusty-falcon-512.json:generic-api-key:59
+6cf80433c345b2431d6d99f600712f9444096cf6:signer/test/vectors/krusty-falcon-512.json:generic-api-key:98
+e192317bb850ade28170f7fc530eb33d4c4010cb:signer/test/vectors/krusty-falcon-512.json:generic-api-key:254
