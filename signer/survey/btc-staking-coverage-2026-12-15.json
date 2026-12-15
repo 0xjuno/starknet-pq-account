@@ -1,28 +1,28 @@
 {
   "network": "starknet-mainnet",
-  "takenAt": "2026-12-15T16:51:48.737Z",
+  "takenAt": "2026-12-15T21:02:20.533Z",
   "pools": 486,
-  "blockAtScan": 19550934,
+  "blockAtScan": 19559320,
   "membersScan": {
-    "fromBlock": 19544062,
-    "toBlock": 19550934,
-    "cachedBefore": 2832
+    "fromBlock": 2199520,
+    "toBlock": 19559320,
+    "cachedBefore": 0
   },
   "delegatorAccounts": 856,
   "positions": 1109,
-  "stakedBtcInPools": 396.2869,
-  "migratableBtc": 341.8016,
+  "stakedBtcInPools": 396.3247,
+  "migratableBtc": 341.8394,
   "migratableShare": "86.3%",
   "migratableAccounts": 757,
   "btcByToken": {
     "SolvBTC": 188.5861,
-    "WBTC": 169.5732,
-    "strkBTC": 32.6972,
+    "WBTC": 169.6001,
+    "strkBTC": 32.7081,
     "tBTC": 5.1213,
     "LBTC": 0.3091
   },
   "btcByAccountKind": {
-    "argent 0.4.0": 322.0573,
+    "argent 0.4.0": 322.0951,
     "other": 41.7115,
     "braavos 001.002.000": 29.4776,
     "openzeppelin": 2.1422,
