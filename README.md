@@ -333,7 +333,7 @@ The latest run, 2026-12-15:
 | ECDSA-only transfer | refused in `__validate__`, not on-chain | 1.5 s | none |
 
 Across the seven runs the migration used 82.7M to 83.1M L2 gas, a run took 40 to 45 s, and fees
-came to 2.39 to 3.46 test STRK as the L2 gas price moved between 0.021 and 0.030 STRK per
+came to 2.36 to 3.46 test STRK as the L2 gas price moved between 0.021 and 0.030 STRK per
 million gas. The page works out how much to have on hand from the current gas price (5 to 7 STRK in
 these runs) because Starknet checks each transaction's maximum fee against the balance. Key
 derivation and signing are the demo page's code; the challenge adds `deployAccount` and the
