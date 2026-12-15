@@ -210,9 +210,11 @@ fn small_to_small_key_read_and_back_keeps_the_keys() {
     assert_unchanged(account);
 }
 
-// From class 0x7efafbfb… on, `set_verifier_class_hash` runs the candidate on the transaction's
-// own signature and checks the keys and pointer itself, so the account reverts before the guard
-// is reached. The guard still covers accounts on earlier classes, which do not check.
+// From commit 4832ddd (2026-11-16; class 0x5faf94f2… in release testnet-v1) on,
+// `set_verifier_class_hash` runs the candidate on the transaction's own signature and re-reads the
+// keys and pointer itself, so the account reverts before the guard is reached. The guard still
+// covers accounts on earlier classes: builds from 5a1269f (2026-11-02) check the signature but do not
+// re-read the keys and pointer, and earlier builds check neither (threat model R8).
 
 #[test]
 fn incompatible_scheme_reverts_the_whole_transaction() {

@@ -21,7 +21,11 @@ from the browser.
   and attested with the hybrid signature the next epoch. See [`contracts/docs/validators.md`](contracts/docs/validators.md).
 - With the Provably Fast small verifier from the StarkWare and Starknet Foundation Falcon
   challenge, integrated by [Ryan Williams](#credits), a hybrid transfer uses 29.6M L2 gas instead
-  of 53.9M (-45%).
+  of 53.9M (-45%). The small verifier is optional: the default stays the OpenZeppelin baseline
+  until a review covers the patch.
+- StarkWare's [post-quantum roadmap](https://quantum.starkware.co/roadmap?record=R11) (last
+  updated 2026-11-24) lists in-place migration of existing accounts (R11, "Demonstrated on
+  testnet") and cites this project's forum post and a Sepolia transaction as its sources.
 
 Start here: wallet teams, the [wallet integration guide](contracts/docs/wallet-integration.md);
 contract developers, [checking signatures from migrated accounts](contracts/docs/integration.md);
@@ -32,7 +36,24 @@ reviewers, [SECURITY.md](SECURITY.md) and the proposed review scope.
 
 **Try it:** [0xjuno.github.io/starknet-pq-account](https://0xjuno.github.io/starknet-pq-account/)
 and press "Use the public demo account". The page restores both keys inside the tab and sends a
-hybrid-signed Sepolia transfer.
+hybrid-signed Sepolia transfer. The demo account was migrated before 2026-10-19, so it still runs
+an earlier account class (see [Security notes](#security-notes)).
+
+**Check it without a wallet key:** these commands only build and read; nothing is signed or sent.
+Requirements: Scarb 2.18.0, Node.js 24.
+
+```sh
+git clone https://github.com/0xjuno/starknet-pq-account && cd starknet-pq-account
+(cd signer && npm install --no-package-lock --no-audit --no-fund)
+(cd contracts && scarb build)
+node scripts/release_manifest.mjs --check   # built classes = the pinned ones (offline)
+node scripts/release_manifest.mjs --chain   # all pinned classes are declared on Sepolia
+node signer/backup_fixtures_check.mjs       # the public demo words give the keys stored on the account
+```
+
+**Migrate your own account:** [the challenge page](https://0xjuno.github.io/starknet-pq-account/challenge.html)
+makes a fresh Sepolia account in your tab, and you move it in place yourself. See
+[Migrate your own account](#migrate-your-own-account-challenge).
 
 ![Demo: restore both keys from the public demo words, send a hybrid-signed transfer, ECDSA-only rejected, lock the keys with a passkey](docs/media/demo.gif)
 
@@ -57,13 +78,16 @@ in-place upgrade, the hybrid signature check, key backup and recovery, and brows
 | Piece | What it does |
 | --- | --- |
 | `HybridMigratableAccount` | Thin account class for in-place migration of an existing account, and library-calls a declared verifier class. Argent accounts migrate in one call through Argent's own `upgrade(class_hash, data)` callbacks (`perform_upgrade` from 0.4, `execute_after_upgrade` in 0.3.x); Braavos and OpenZeppelin accounts use `[upgrade, migrate]` in one transaction. Every path requires a hybrid signature by both new keys, so a wrong key reverts the migration instead of locking the account. The verifier, the Falcon key and the ECDSA key can each be replaced later by a hybrid-signed self-call, with the same kind of check (see Security notes). |
-| Wallet integration kit | [`signer/pq_account_kit.mjs`](signer/pq_account_kit.mjs): `inspectAccount` tells which wallet an address is and whether it can move today (Argent owners and guardians, Braavos hardware signers and multisig); `migrationCalls` builds the transaction for that wallet; `HybridSigner` signs afterwards with starknet.js; `rotationCalls` and `verifierSwitchCall` build later key and verifier changes. Only verifier classes in `KNOWN_VERIFIERS` (or the caller's own `allowedVerifiers`) are accepted. |
+| Wallet integration kit | [`signer/pq_account_kit.mjs`](signer/pq_account_kit.mjs): `inspectAccount` tells which wallet an address is and whether it can move today (Argent owners and guardians, Braavos hardware signers and multisig); `migrationCalls` builds the transaction for that wallet and `executeMigration` sends it after checking the signing Account is on Sepolia; `HybridSigner` signs afterwards with starknet.js; `rotationCalls` and `verifierSwitchCall` build later key and verifier changes. Only verifier classes in `KNOWN_VERIFIERS` (or the caller's own `allowedVerifiers`) are accepted, and only the pinned migratable classes. Everything that sends or signs refuses any chain but Sepolia ([`wallet-integration.md`](contracts/docs/wallet-integration.md)). |
 | `HybridPoseidonAccount`, `HybridShakeAccount` | Full hybrid accounts, also used as verifier classes: a transaction passes only if BOTH a STARK-curve ECDSA signature and a Falcon-512 signature verify over the same hash. |
 | `HybridShakeVerifierPfSmall` | The optimized verifier class of release `testnet-v1` (`PQ_VERIFIER=shake-pf-small-v1`): the same SHAKE-256 Falcon-512 check with the Provably Fast `fj_dee1326c` patch from the StarkWare and Starknet Foundation Falcon challenge, about 45% less L2 gas per transfer than `HybridShakeAccount` (29.6M against 53.9M). Chosen because it is the cheapest variant that fits in a Sepolia block when declared ([`bench/pf04`](bench/pf04/README.md)). The unpatched `HybridShakeAccount` stays the default until a review covers the patch. |
+| `HybridShakeVerifierFalcon1024` | Falcon-1024 (NIST level 5) verifier class for `HybridMigratableAccountV2`, on the Provably Fast Falcon-1024 record `fk_29560355`: 51.3M L2 gas mean validation, 54.6M worst, 4.43e9 declare (76% of a block). A V2 account moves to it, or back, with `set_pq_key`; declared on Sepolia from a scarb 2.22.0 build (`0x647ae0aa…`), the page's Falcon-1024 demo account uses it, and a Falcon-512 account moved to it with `[upgrade V2, set_pq_key]` for 115.7M L2 gas ([`bench/pf14`](bench/pf14/README.md), [scheme-switch.md](contracts/docs/scheme-switch.md)). |
+| `HybridMlDsa44Verifier`, `MlDsa44KeySetup` | ML-DSA-44 (FIPS 204) for `HybridMigratableAccountV2`, on the Provably Fast record `mj_2e2f9dde`. Verifying from scratch costs about 170M, over the 100M validation cap, so the setup class computes the key-only part (tr, the expanded matrix A-hat) once, when `set_pq_key` or `migrate` installs the key, and stores it in the account; the verifier reads it. 40.6M L2 gas worst validation; 3.78e9 declare (65% of a block) for the verifier, 2.01e9 for setup. Declared on Sepolia from a scarb 2.22.0 build, with Argent, Braavos and Falcon-512 accounts moved to it; a move costs about 459M L2 gas and 45K L1 data gas, a hybrid transfer 44.7M ([`bench/pf13`](bench/pf13/README.md)). |
+| `FalconOnlyVerifierPfSmall`, `FalconOnlyVerifierFalcon1024` | PQ-only mode (ARCH-01): Falcon alone, no ECDSA check, for `HybridMigratableAccountV2`. Entered and left with `set_pq_key`. Saves about 63–69K L2 gas per validation. Not recommended before a verifier review (PF-08); built and tested only, not declared ([pq-only.md](contracts/docs/pq-only.md)). |
 | `VerifierSwitchGuard` | Lets a migrated account change its verifier without locking itself: the switch reverts unless the new verifier accepts the switch transaction's own signature (`switchVerifier` in the kit, [`bench/pf06`](bench/pf06/README.md)). |
-| Release manifest | [`release/testnet-v1.json`](release/testnet-v1.json) pins every deployed class to its artifacts, sources and toolchain; `scripts/release_manifest.mjs --check` (offline) and `--chain` (Sepolia, read-only) verify it. See [`release/README.md`](release/README.md). |
-| Key backup profile | One BIP39 mnemonic restores both keys. For an Argent X / Ready account, the classical key follows Argent's own derivation (checked against argent-x test vectors), so the words the user already has restore the current key and the new Falcon key. See [`contracts/docs/key-backup-v0.md`](contracts/docs/key-backup-v0.md). |
-| Browser signer | Falcon-512 signing in the browser with [@noble/post-quantum](https://github.com/paulmillr/noble-post-quantum) (pure JS), converted by `signer/falcon_adapter.mjs` into the layout of the standard SHAKE-256 on-chain verifier. Demo page: [`docs/index.html`](docs/index.html). |
+| Release manifest | [`release/testnet-v1.json`](release/testnet-v1.json) pins every deployed class to its artifacts, sources and toolchain, and [`release/testnet-v2.json`](release/testnet-v2.json) the scarb 2.22.0 declarations (`HybridMigratableAccountV2`, the ML-DSA-44 verifier and setup, the Falcon-1024 verifier), and [`release/testnet-v1.1.json`](release/testnet-v1.1.json) the `testnet-v1` classes built with scarb 2.22.0, the candidate build for an independent review (not reviewed yet; declared on Sepolia, with five wallet migrations and the guarded switch repeated on it); `scripts/release_manifest.mjs --check` (offline) and `--chain` (Sepolia, read-only) verify them (`--release testnet-v2` for the second). See [`release/README.md`](release/README.md). |
+| Key backup profile | One BIP39 mnemonic restores both keys. For an Argent X / Ready account, the classical key follows Argent's own derivation (checked against argent-x test vectors), so the words the user already has restore the current key and the new Falcon key. See [`contracts/docs/key-backup-v0.md`](contracts/docs/key-backup-v0.md); Falcon-1024 and ML-DSA-44 keys: [v0.2](contracts/docs/key-backup-v0.2.md). |
+| Browser signer | Falcon-512 and Falcon-1024 signing in the browser with [@noble/post-quantum](https://github.com/paulmillr/noble-post-quantum) (pure JS), converted by `signer/falcon_adapter.mjs` into the layout of the standard SHAKE-256 on-chain verifier. Demo page: [`docs/index.html`](docs/index.html). |
 | Passkey lock | After one restore from the words, the page can lock the 64-byte seed with a passkey: AES-GCM under a key derived (HKDF-SHA256) from the passkey's WebAuthn PRF output, stored in that browser only. Later visits unlock with Face ID, fingerprint, Windows Hello or a security key; the words stay the backup. |
 | Demo scripts | Sepolia scripts for deployment, migration, negative tests, backup/recovery and the browser path (`signer/`). |
 | Quantum emergency recovery (research) | [`recovery/`](recovery/): a Cairo program that derives a wallet's Starknet key from a BIP39 seed (Braavos and Argent X derivations) so that knowledge of the seed can be proven with a STARK, for accounts that never migrated. CI generates and verifies Stwo proofs of both derivations for a public test mnemonic; zero knowledge, which a real seed needs, is still open. See its README. |
@@ -103,22 +127,31 @@ reverts and the old account stays as it was.
 
 | Threat | Covered | How |
 | --- | --- | --- |
-| A quantum attacker derives the account's ECDSA key | Yes | Every transaction also needs the Falcon-512 signature. |
+| A quantum attacker derives the account's ECDSA key | After migration only | Every transaction also needs the Falcon-512 signature. Before migration, and in the bootstrap state between `upgrade` and `migrate`, the ECDSA key alone controls the account (threat model T20, T12). |
 | A flaw in the Falcon implementation or in lattice assumptions | Yes | Every transaction also needs the classical ECDSA signature. |
 | Lost device or key files | Yes | One 24-word mnemonic restores both keys. |
 | Someone else swaps the verifier, rotates keys or upgrades the class | Yes | All of these are self-calls that need a hybrid-signed transaction. |
-| The owner rotates to a key they cannot sign with, or to a verifier that cannot read the keys | Yes | The call checks a signature with the result and reverts if it fails. |
+| The owner rotates to a key they cannot sign with | Yes | The rotation needs a signature by the new key pair and reverts without it. |
+| The owner switches to a verifier that cannot read the keys | Partly | The switch checks the transaction's own signature under the new verifier and reverts if it fails; a verifier that fails only on rare inputs passes. |
 | Bridges (StarkGate, BTC wrappers), Ethereum settlement, data availability | No | Outside the account; see StarkWare's migration register. |
 | Bugs in this code | No | Unaudited. Testnet only. |
+
+The full threat model, with the code behind each row and the remaining risks:
+[`contracts/docs/threat-model.md`](contracts/docs/threat-model.md).
 
 ## Security notes
 
 Known risks, to be covered by a review before any mainnet use:
 
-- Protections a wallet set up are not carried over: Argent guardians (recovery and escape),
-  Braavos daily withdrawal limits and hardware signers, session keys and outside execution.
-  `inspectAccount` lists them in `drops`, and `migrationCalls` refuses to build the transaction
-  unless the caller passes `acceptDroppedProtections: true` after showing them to the user.
+- Protections a wallet set up are not carried over. `inspectAccount` lists an Argent guardian
+  (recovery and escape) and a Braavos daily withdrawal limit in `drops`, and `migrationCalls`
+  refuses to build the transaction unless the caller passes `acceptDroppedProtections: true` after
+  showing them to the user. It reports an account with a Braavos hardware or passkey signer, a
+  Braavos multisig, several Argent owners or a non-STARK Argent owner as not migratable. Session keys
+  and outside execution are not read, so they are lost without notice.
+- The kit is Sepolia only: `executeMigration`, `sendSimulated`, the verifier switch and
+  `HybridSigner` refuse any other chain id, and there is no option that opens mainnet. Bare-hash
+  helpers and scripts with their own signer are outside that guard (`wallet-integration.md`).
 - The Falcon-512 verifier (OpenZeppelin cairo-pq-verifiers) is unaudited. The hybrid check keeps
   ECDSA as a second gate.
 - The demo page derives and holds keys in page memory, so a compromised page leaks them.
@@ -168,6 +201,12 @@ fri; STRK at $0.0465, CoinGecko). Fees are what the same transaction would cost 
 
 The two SHAKE-256 rows are the public demo account sending from the browser page before and after
 its guarded switch ([`release/testnet-v1-evidence.json`](release/testnet-v1-evidence.json)).
+The 29.6M in the summary at the top comes from other transfers on the same verifier: the Argent
+and Braavos accounts in [`bench/pf04`](bench/pf04/README.md) and the clean-checkout run
+(29,554,543 to 29,573,956 L2 gas); the 29.5M row is one transfer from the public demo account
+(29,546,703). The browser transfer from the public demo account in the results below
+([0x2f21884a…](https://sepolia.voyager.online/tx/0x2f21884a1ba148cda0b314262958cd28f1e9dd58c191a2fd4a7e4c344b675b2)),
+sent from this release's page, used 28.0M (28,011,927).
 Falcon verification alone, measured with snforge, is in [`bench/pf04`](bench/pf04/README.md).
 
 One-time costs:
@@ -179,6 +218,8 @@ One-time costs:
 | Migration from Argent 0.3.1, small verifier | 83.5M | about 1.6 STRK | `bench/pf04/sepolia.json` |
 | Guarded verifier switch, either direction | 81–87M | about 1.64 STRK, $0.076 | `bench/pf06`, public demo switch |
 | Declare `HybridShakeVerifierPfSmall` (once per network) | 5.44 x 10^9 | about 102.7 STRK, $4.77 (103.5 STRK paid on Sepolia) | `bench/pf04/sepolia.json` |
+
+The guarded switch row is from an earlier account class, before the account checked the switch itself; on the current class the switch used 111.3M L2 gas to small and 143.1M back to the baseline (release `testnet-v1.1`, [`release/README.md`](release/README.md#release-testnet-v11-the-review-candidate-build)).
 
 A switch to small pays for itself after about four transfers. Reproduce with
 `node signer/mainnet_cost.mjs` (read-only).
@@ -200,7 +241,7 @@ A switch to small pays for itself after about four transfers. Reproduce with
 | Hybrid-signed transfer from the migrated Braavos account | [0x1d8a44b1…](https://sepolia.voyager.online/tx/0x1d8a44b12bb51a2b5f74f2af21a1b623ed3c94a9d199a363e7137a2fb234c24) |
 | Public demo account switched to the small verifier through the guard | [0xd6518422…](https://sepolia.voyager.online/tx/0xd651842233b8f5448e0453674bef2bd95afa6c2b2cc64850be84b7e7b40547) |
 | Browser transfer from the public demo account, validated by small | [0x2f21884a…](https://sepolia.voyager.online/tx/0x2f21884a1ba148cda0b314262958cd28f1e9dd58c191a2fd4a7e4c344b675b2) |
-| Braavos 1.2.0 migrated to small from a clean checkout, default settings | [0x25ca0a05…](https://sepolia.voyager.online/tx/0x25ca0a053a4ffd8dc240845876fd42ca491f24c8753c9404cc8bdec55662118) |
+| Braavos 1.2.0 migrated to small from a clean checkout (2026-10-27, when small was the default) | [0x25ca0a05…](https://sepolia.voyager.online/tx/0x25ca0a053a4ffd8dc240845876fd42ca491f24c8753c9404cc8bdec55662118) |
 | OpenZeppelin account migrated to the current class `0x5faf94f2…` | [0x6c46221d…](https://sepolia.voyager.online/tx/0x6c46221d56fe476fa2df0a9bb306c7199ec14de1dd95adefe680428b5e595d8) |
 | Both keys rotated with proofs (`rotationCalls`, to index 1 of the same words) | [0x6013333d…](https://sepolia.voyager.online/tx/0x6013333d18033249e7b6c835aea5a6cd88a50d27efe6eb656b74eef6c765f76) |
 | Transfer signed by the rotated keys | [0x69197cda…](https://sepolia.voyager.online/tx/0x69197cdaf057cb803424e7fbff1177991d70f80f61951f55886593c08db8870) |
@@ -266,10 +307,47 @@ uses the small verifier; the page shows the verifier under "Verifier". The page 
 switch still works, since signing does not depend on the verifier. `node signer/backup_fixtures_check.mjs`
 checks, read-only, that these words still give the keys stored on the account.
 
+### Migrate your own account (challenge)
+
+[`docs/challenge.html`](docs/challenge.html), built from `signer/challenge.template.html`. Sepolia
+only. The page never asks for a wallet or for existing words: it makes 24 new words in the tab,
+shows them once, and saves them nowhere.
+
+1. Make a new testnet account (24 words, both keys, the OpenZeppelin account address).
+2. Get Sepolia STRK from [faucet.starknet.io](https://faucet.starknet.io); the page polls the
+   balance and opens the next step.
+3. Deploy the plain OpenZeppelin account (ECDSA only).
+4. Migrate it in place: `upgrade(HybridMigratableAccount)` + `migrate(keys, verifier, proof)` in
+   one transaction, to the Provably Fast small verifier the demo account runs.
+5. Send 0.01 STRK with both signatures, then try ECDSA only; `__validate__` refuses it.
+6. Share on X, or open a prefilled GitHub issue to be added to
+   [`docs/migrated.json`](docs/migrated.json) (address, migration transaction, time and order of
+   migration). The page checks each listed address with `is_falcon_registered` on Sepolia.
+   Maintainers add entries with `node signer/migrated_add.mjs --issue <number>`, which checks the
+   account and finds its migration transaction on Sepolia.
+
+Checked with ten full runs of a local copy in headless Edge, three on 2026-11-19, one on
+2026-11-21 and six on 2026-12-15 (the faucet step was played by the deployer sending 6 to 8 STRK).
+The latest run, 2026-12-15:
+
+| Step | Transaction | Time | Fee |
+| --- | --- | ---: | ---: |
+| Deploy | [0x4e737a17...4362](https://sepolia.voyager.online/tx/0x4e737a17af85f1183a863d4a8eecf080a14dffaccfa220acbae79d194724362) | 13.4 s | 0.045 STRK |
+| Migrate in place (83.1M L2 gas) | [0x70e081ab...2cb5](https://sepolia.voyager.online/tx/0x70e081ab866dcdd7dcb1661d0c1f7c0143b10724175e0ab9212156021f42cb5) | 9.7 s | 1.655 STRK |
+| Hybrid transfer | [0x121a67b6...039c](https://sepolia.voyager.online/tx/0x121a67b6a13c3bd48b502419f145b50664a9092d39e7b5502ecfb349133039c) | 9.8 s | 0.558 STRK |
+| ECDSA-only transfer | refused in `__validate__`, not on-chain | 5.2 s | none |
+
+Across the ten runs the migration used 82.7M to 83.1M L2 gas, a run took 40 to 73 s, and fees
+came to 2.26 to 3.46 test STRK as the L2 gas price moved between 0.020 and 0.030 STRK per
+million gas. The page works out how much to have on hand from the current gas price (5 to 7 STRK in
+these runs) because Starknet checks each transaction's maximum fee against the balance. Key
+derivation and signing are the demo page's code; the challenge adds `deployAccount` and the
+migration call.
+
 ## Limits
 
-- Testnet only. An independent review is still outstanding
-  ([#9](https://github.com/Ryun1/starknet-pq-account/issues/9)).
+- Testnet only. An independent review is still outstanding; the proposed scope is in
+  [SECURITY.md](SECURITY.md#scope-proposed-for-an-independent-review). Tracked in [#9](https://github.com/0xjuno/starknet-pq-account/issues/9).
 - Unaudited. The Poseidon Falcon variant uses a Poseidon hash-to-point (cheap, non-standard); the
   SHAKE-256 variants follow the standard. A transfer costs about 3.4x the Poseidon one's gas with
   the OpenZeppelin baseline (the default), and about 1.9x with the small verifier.
@@ -306,8 +384,10 @@ checks, read-only, that these words still give the keys stored on the account.
 
 ### Reproduce release `testnet-v1` from a clean checkout
 
-Requirements: Scarb 2.18.0, Node.js 24. No Python or falcon.py needed. These commands are the ones
-run for the clean-checkout evidence in `release/testnet-v1-evidence.json`.
+Requirements: Scarb 2.18.0 (the release's classes were built with it; later builds are not the
+declared classes), Node.js 24. No Python or falcon.py needed. These commands repeat the
+clean-checkout run in `release/testnet-v1-evidence.json` (2026-10-27). Small was the default
+verifier then; the baseline is the default now, so the commands set `PQ_VERIFIER` to small.
 
 ```sh
 git clone https://github.com/0xjuno/starknet-pq-account && cd starknet-pq-account
@@ -317,6 +397,7 @@ node scripts/release_manifest.mjs --check   # built classes = the pinned ones
 node scripts/release_manifest.mjs --chain   # read-only: all pinned classes are declared on Sepolia
 mkdir -p .keys   # put a funded Sepolia deployer here: deployer-ecdsa.json {"privateKey"}, deployer-address.txt
 cd signer
+export PQ_VERIFIER=shake-pf-small-v1          # the verifier of the 2026-10-27 run
 node wallet_migrate_demo.mjs --print-config  # verifier and migratable class it will use; sends nothing
 node wallet_migrate_demo.mjs braavos-1.2.0   # deploy a Braavos account, migrate it in place, test it
 ```
@@ -328,14 +409,14 @@ L2 gas per transfer. Unknown ids and class hashes that are not in the manifest a
 
 ### Everything else
 
-Requirements: Scarb 2.18.0, Node.js 20+ (24 for the STRK20 SDK), Python 3.11+ with `numpy`,
+Requirements: Scarb 2.22.0 (Sierra 1.10.0, the only Sierra version the Sepolia gateway accepted for a declare on 2026-11-26; snforge 0.64.1 and universal-sierra-compiler 2.10.3 for the gas benches), Node.js 20+ (24 for the STRK20 SDK), Python 3.11+ with `numpy`,
 `pycryptodome` and `beartype`, and a [falcon.py](https://github.com/tprest/falcon.py) checkout at
 commit `5145a818c9512b4a443507d3375e75dae3076af6`.
 
 ```sh
 cd contracts
 scarb build
-scarb cairo-test          # 109 tests
+scarb cairo-test          # 224 tests
 
 cd ../signer
 npm install
@@ -366,10 +447,59 @@ node consumer_sepolia.mjs       # what a contract pays to check a migrated accou
   the release manifest and its checks, and the reproducible page build (`scripts/`). His commits
   are merged here as he wrote them. The small verifier uses the `fj_dee1326c` patch from the
   StarkWare and Starknet Foundation Falcon optimization challenge.
+  Later, in PRs #36 to #45 of his fork (merged here with his commits as he wrote them), he added
+  `HybridMigratableAccountV2` with `set_pq_key` for a change of PQ scheme, a dormant PQ key
+  account, a PQ-only mode, Falcon-1024 and ML-DSA-44 verifiers, the Scarb 2.22 toolchain and
+  release `testnet-v2`. These are experimental and unaudited; `testnet-v1` and its default
+  verifier (`shake-baseline`) are unchanged.
 - Carlos ([Zealynx](https://zealynx.io)) reviewed the migratable account at `1345ece` and
   found the two gaps fixed in `5a1269f`: key rotations without a possession proof, and verifier
   switches without a validity check ([forum thread](https://community.starknet.io/t/116448)).
+- [cloudtrain16](https://github.com/cloudtrain16) reported two issues in the wallet kit at
+  `b92ee9c`, fixed in `ab17186` and `a0748ba`: an account index given as text gave the same ECDSA
+  key with a different Falcon key, and `inspectAccount` read a failed settings call as the
+  permissive default.
 - Built on [OpenZeppelin cairo-pq-verifiers](https://github.com/OpenZeppelin/cairo-pq-verifiers)
   (MIT), [falcon.py](https://github.com/tprest/falcon.py) (MIT) and
   [@noble/post-quantum](https://github.com/paulmillr/noble-post-quantum) (MIT). See
   [NOTICE.md](NOTICE.md). License: MIT.
+
+Maintainer: [0xjuno](https://github.com/0xjuno) on GitHub, [@oxjuno](https://t.me/oxjuno) on
+Telegram. Security reports go through [SECURITY.md](SECURITY.md).
+
+## Roadmap
+
+What changed and when, with the source of each figure: [CHANGELOG.md](CHANGELOG.md).
+
+**Done** (on `main`)
+
+- 2026-10-16 to 2026-10-19: in-place migration of OpenZeppelin, Argent and Braavos accounts
+  with a key-possession proof, browser signing, passkey lock, one mnemonic for both keys.
+- 2026-11-02: key rotation and verifier switches are checked, after the Zealynx review.
+- 2026-11-04: a validator's staker and operational accounts migrated while staking on Sepolia.
+- 2026-11-16: release `testnet-v1` (small verifier, guarded switch, release manifest), and what a
+  contract pays to check a migrated account's signature.
+- 2026-11-27: CI checks for repository rules, exact test counts and secrets.
+- 2026-12-11: fixes for two privately reported wallet kit issues, and the same index check in
+  `recovery/`.
+- 2026-12-11: Ryan Williams's fork work merged with his commits: `HybridMigratableAccountV2`, a
+  dormant PQ key, PQ-only mode, Falcon-1024, ML-DSA-44 and release `testnet-v2` (experimental,
+  unaudited); `testnet-v1` unchanged.
+
+**Started** (a first part is on `main`)
+
+- Review scope proposed in [SECURITY.md](SECURITY.md#scope-proposed-for-an-independent-review)
+  (2026-11-16): files and questions for an independent review; outside reports so far are in its
+  review history (Zealynx on the forum, two private reports).
+- Key backup: the [`key-backup-v0`](contracts/docs/key-backup-v0.md) profile is a draft, with the
+  Argent X derivation checked against argent-x test vectors. ([#14](https://github.com/0xjuno/starknet-pq-account/issues/14))
+- Wallet integration kit and [integration guide](contracts/docs/wallet-integration.md)
+  (2026-11-16): eleven wallet classes migrated on Sepolia by script, not yet integrated in a
+  wallet. ([#15](https://github.com/0xjuno/starknet-pq-account/issues/15))
+
+**Planned**
+
+1. An independent review of the scope in SECURITY.md, and fixes for what it finds. ([#9](https://github.com/0xjuno/starknet-pq-account/issues/9))
+2. SRC-9 outside execution with the hybrid check, and the key-backup derivation written up as a
+   pre-SNIP. ([#10](https://github.com/0xjuno/starknet-pq-account/issues/10)) ([#11](https://github.com/0xjuno/starknet-pq-account/issues/11))
+3. Wallet integration with a wallet team's test build, a pilot, and a recovery write-up. ([#12](https://github.com/0xjuno/starknet-pq-account/issues/12)) ([#13](https://github.com/0xjuno/starknet-pq-account/issues/13))

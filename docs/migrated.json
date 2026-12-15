@@ -1,0 +1,18 @@
+[
+  {
+    "name": "0xjuno test run 1",
+    "address": "0x159a2a6601353ffbed1e2a6d356554c7dd72e64162806e224d50378859fb67b",
+    "migrationTx": "0x74b3af323bf54bcd148f7f522c53480b7cfe8ebdc644e0096f64f699de41f78",
+    "migratedAt": "2026-11-19T12:43:02Z",
+    "block": 18382476,
+    "n": 1
+  },
+  {
+    "name": "0xjuno test run 2",
+    "address": "0x7f2cd945064519d712f11d4552f16aead72b73f5c9ae08c7b8fbcc5877a70fe",
+    "migrationTx": "0x4bae937a449b257a0b34b07d6f51d0d6e3d75600417a4b779b169ad14bedf44",
+    "migratedAt": "2026-11-19T12:44:37Z",
+    "block": 18382531,
+    "n": 2
+  }
+]

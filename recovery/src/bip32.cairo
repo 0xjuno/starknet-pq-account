@@ -200,6 +200,9 @@ fn stark_public_key(private_key: felt252) -> felt252 {
 
 /// profile: 'pq', 'braavos' or 'argentx'; seed: the 64-byte BIP39 seed as 8 big-endian words.
 pub fn account_stark_key_words(profile: felt252, index: u32, seed: Span<u64>) -> felt252 {
+    // The last step of m/44'/9004'/0'/0/i is not hardened, so i is 0 to 2^31 - 1, as in
+    // signer/pq_keys.mjs. From 2^31 child() would take the hardened branch: another key.
+    assert(index < HARDENED, 'index must be < 2^31');
     let k = if profile == 'argentx' {
         let eth = derive(master(seed_block(seed)), ETH_H, 0);
         derive(master(stripped_key_block(eth)), STARK_H, index)

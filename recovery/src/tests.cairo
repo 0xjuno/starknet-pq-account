@@ -50,3 +50,15 @@ fn braavos_profile_matches_wallet_derivation() {
 fn argentx_profile_matches_wallet_derivation() {
     assert_eq!(account_stark_key('argentx', 0, seed().span()), 0x2b4201ec5ba569ff110cb1b4bc615a44c09e30dd9d5ed28b64be7721bb6fc0b);
 }
+
+// The account index is a BIP32 non-hardened step: 0 to 2^31 - 1, as in signer/pq_keys.mjs.
+#[test]
+fn largest_index_matches_wallet_derivation() {
+    assert_eq!(account_stark_key('pq', 0x7fffffff, seed().span()), 0x247fb699cc8b8445fee4ecfd284e4659c78a1c2dc62c31e8dde98a8ca239e95);
+}
+
+#[test]
+#[should_panic(expected: ('index must be < 2^31',))]
+fn hardened_index_is_refused() {
+    account_stark_key('pq', 0x80000000, seed().span());
+}

@@ -13,7 +13,9 @@ lists "key management, recovery" as separate work that wallet teams still have t
 
 One BIP39 mnemonic (24 words recommended) restores both keys.
 
-1. `seed = BIP39(mnemonic, passphrase)` (PBKDF2-HMAC-SHA512, 2048 iterations, 64 bytes).
+1. `seed = BIP39(mnemonic, "")` (PBKDF2-HMAC-SHA512, 2048 iterations, 64 bytes). The BIP39
+   passphrase is empty: `signer/pq_keys.mjs` takes none. Words used with a passphrase give a
+   different seed, so a wallet that offers one gets keys outside this profile.
 2. Classical key (account index `i`):
    - BIP32 secp256k1 path `m/44'/9004'/0'/0/i`, then `grindKey` onto the STARK curve.
    - Argent X / Ready uses the same path from a different master seed, so its words give a
@@ -34,10 +36,19 @@ Same mnemonic and ECDSA path as above. The Falcon key uses the deterministic key
 - `falcon_seed48 = HKDF-SHA512(ikm = seed, salt = "starknet-pq-backup-v0.1", info = "falcon-512/noble/account/i", L = 48)`
 - `falcon512.keygen(falcon_seed48)`
 
+The account index `i` is an integer from 0 to 2^31 - 1, written in decimal without leading zeros
+in both the BIP32 path and the HKDF info. `signer/pq_keys.mjs` takes it only as a JavaScript
+number and refuses anything else (`"01"`, `"0/1"`, `"1'"`, a negative or fractional number) before
+deriving either key: the BIP32 path parser reads `"01"` as 1 and the HKDF info does not, so such an
+input gave the ECDSA key of index 1 with a different Falcon key.
+
 The same mnemonic gives the same Falcon key in Node (`signer/pq_keys.mjs`) and in the browser
 (`docs/index.html`); key generation took about 0.7 s in Node. The browser demo restores both keys
 from the mnemonic and its Falcon public key matches the key registered on-chain. The caveat above
 still applies: the key is defined by this library's key generation procedure.
+
+Profile v0.2 (Falcon-1024, PF-14) is the same with another salt, info and key generation:
+[key-backup-v0.2.md](key-backup-v0.2.md).
 
 ## Wallet ECDSA profiles: keep the words a user already has
 
@@ -100,7 +111,8 @@ same key from a user's words is still unconfirmed.
 
 ## Open questions
 
-- Passphrase handling and per-account indices for multi-account wallets.
+- BIP39 passphrase support (v0 and v0.1 use an empty passphrase), and how multi-account wallets
+  choose account indices.
 - Whether wallets prefer a separate PQ mnemonic (independent failure domains) over one shared
   mnemonic (simpler recovery).
 - Verifier upgrades: the migratable account can point at a new verifier class without a new

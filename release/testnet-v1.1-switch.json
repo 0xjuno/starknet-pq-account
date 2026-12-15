@@ -1,0 +1,112 @@
+{
+  "description": "PF-06 Sepolia receipts: guarded verifier switch baseline -> small -> baseline (release testnet-v1.1); see bench/pf06/README.md",
+  "generated_utc": "2026-12-11T16:53:03.729Z",
+  "classes": {
+    "baseline": "0x57ee28a53d97b8a6d209cbbce454767546abad45332f32e394028b59c987a4c",
+    "small": "0x4321d51ad923202d31007b907a1bd39dcba06bb7e0cf090aadb33c1fbdd451b",
+    "guard": "0x5c9ec30a24e573e08cad04ad71204f8fd638767b8a6c80a3ba085f3bf3c38d5",
+    "migratable": "0x5045c724cbb4f395231cbdfe41bfd5ca2799a97ac5cd8331356613581fb40d8"
+  },
+  "guard": {
+    "address": "0x62d63d5c80ebebf8945130b026ec7cc185cca18e5655231ba92fa53c9519bce",
+    "deploy": {
+      "tx": "0x3aea4a3b327f6af7f70d968cfe1f9407078322cfee7d2aeffc623d32aeeff72",
+      "status": "SUCCEEDED",
+      "block": 19493285,
+      "timestamp": 1797007234,
+      "l2_gas": 1252160,
+      "l1_data_gas": 224,
+      "l1_gas": 0,
+      "fee_fri": "27614321666512224",
+      "l2_gas_price_fri": "21953349133"
+    }
+  },
+  "account": {
+    "wallet": "argent-0.5.0",
+    "address": "0xee3baeb1e9c96c0fdccc6b237586ad6aae42d6b0b2ef429d52311c11c20d31"
+  },
+  "migration": {
+    "verifierClass": "0x57ee28a53d97b8a6d209cbbce454767546abad45332f32e394028b59c987a4c",
+    "migration": {
+      "tx": "0x528f01dfdddfcd53702503a9320c5fbe7cb274805100df415945ad45478d2d3",
+      "status": "SUCCEEDED",
+      "block": 19493472,
+      "timestamp": 1797007552,
+      "l2_gas": 70362222,
+      "l1_data_gas": 3328,
+      "l1_gas": 0,
+      "fee_fri": "1557273048818184100",
+      "l2_gas_price_fri": "22032232382"
+    },
+    "hybridTransfer": {
+      "tx": "0x9063d5720e2c67aebc6c2f871305012e6cf7307ac86410108900cefc0c7ef",
+      "status": "SUCCEEDED",
+      "block": 19493477,
+      "timestamp": 1797007560,
+      "l2_gas": 53946733,
+      "l1_data_gas": 192,
+      "l1_gas": 0,
+      "fee_fri": "1193961631047268134",
+      "l2_gas_price_fri": "22032232382"
+    },
+    "keysPreserved": true,
+    "balanceDropEqualsFee": true,
+    "ecdsaOnlyTransfer": "rejected in __validate__"
+  },
+  "steps": {
+    "toSmall": {
+      "tx": "0x51674f26d8b4bf81e55b6ea030b784cabec97123608439a4f9e15639981f619",
+      "status": "SUCCEEDED",
+      "block": 19493651,
+      "timestamp": 1797007856,
+      "l2_gas": 111273345,
+      "l1_data_gas": 192,
+      "l1_gas": 0,
+      "fee_fri": "2462727529545578046",
+      "l2_gas_price_fri": "22032232382",
+      "verifierAfter": "0x4321d51ad923202d31007b907a1bd39dcba06bb7e0cf090aadb33c1fbdd451b",
+      "keysUnchanged": true
+    },
+    "transferOnSmall": {
+      "tx": "0x165f5b24cdf020ab5fc262cf50b2ac4a13da8abbfd1fd2c453c3371d78c78cb",
+      "status": "SUCCEEDED",
+      "block": 19493655,
+      "timestamp": 1797007862,
+      "l2_gas": 29562273,
+      "l1_data_gas": 192,
+      "l1_gas": 0,
+      "fee_fri": "654279095859244542",
+      "l2_gas_price_fri": "22032232382"
+    },
+    "ecdsaOnlyOnSmall": {
+      "result": "rejected in __validate__"
+    },
+    "poseidonRefused": {
+      "result": "refused after simulation: Migratable: verifier rejects"
+    },
+    "toBaseline": {
+      "tx": "0x6ec0abe30bc9fccba07569d3b698a913a8a2e4b86f21b15af49e6f56df46c81",
+      "status": "SUCCEEDED",
+      "block": 19493713,
+      "timestamp": 1797007961,
+      "l2_gas": 143105619,
+      "l1_data_gas": 192,
+      "l1_gas": 0,
+      "fee_fri": "3167246814968001498",
+      "l2_gas_price_fri": "22032232382",
+      "verifierAfter": "0x57ee28a53d97b8a6d209cbbce454767546abad45332f32e394028b59c987a4c",
+      "keysUnchanged": true
+    },
+    "transferOnBaseline": {
+      "tx": "0x4ccfa378d2f9b4e7ddbbf73107ee6b1d5ec81fb3996507cd0f5439b0daadd92",
+      "status": "SUCCEEDED",
+      "block": 19493719,
+      "timestamp": 1797007971,
+      "l2_gas": 53958403,
+      "l1_data_gas": 192,
+      "l1_gas": 0,
+      "fee_fri": "1194219914254579578",
+      "l2_gas_price_fri": "22032232382"
+    }
+  }
+}
