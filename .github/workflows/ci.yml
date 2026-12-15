@@ -33,7 +33,7 @@ jobs:
         run: npm install --no-package-lock --no-audit --no-fund && node verifier_switch_check.mjs && node verifiers_check.mjs && node scheme_switch_check.mjs
       - name: Kit key derivation and account inspection (offline)
         working-directory: signer
-        run: node --test pq_keys.test.mjs pq_account_kit.test.mjs && node wallet_profiles_check.mjs
+        run: node --test pq_keys.test.mjs pq_account_kit.test.mjs test/pqhd_falcon.test.mjs && node wallet_profiles_check.mjs
       - name: Built classes match releases testnet-v1.1, testnet-v2 and testnet-v2.1 (scarb 2.22.0 builds)
         run: node scripts/release_manifest.mjs --check --release testnet-v1.1 && node scripts/release_manifest.mjs --check --release testnet-v2 && node scripts/release_manifest.mjs --check --release testnet-v2.1
       # Exact count (==), last summary block only. Runs the tests again on the cached build: a
