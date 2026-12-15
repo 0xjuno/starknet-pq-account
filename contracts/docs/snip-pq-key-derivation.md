@@ -16,8 +16,9 @@ created: 2026-11-22
      assigned by the SNIP editors. -->
 
 > Draft, not submitted. Written 2026-11-22 and revised 2026-12-15 in the starknet-pq-account
-> repository for discussion. Nothing here is a Starknet standard. Experimental and not audited:
-> keys derived under this draft are for testnets only.
+> repository for discussion. Nothing here is a Starknet standard. This repository's reproduction
+> code and profile B are experimental and not audited, and keys derived under profile B are for
+> testnets only. Profile A is the derivation Krusty KMS ships.
 
 ## Simple Summary
 
@@ -100,9 +101,12 @@ accounts. The SNIP exists to pick one; which one is the question for discussion.
 
 ### Facts that bear on the choice
 
-- In use. Profile A ships in Krusty KMS 4.1.0 and Bramble v0.10.13 (the post-quantum account
-  feature is behind a flag that is off by default, Bramble pull request #1143). Profile B has no
-  wallet implementation; it exists in this repository as a draft.
+- In use. Profile A ships in Krusty KMS 4.1.0 and Bramble v0.10.13. The Bramble maintainer closed
+  issue #1140 on 2026-12-15 with "Shipped in v0.10.13. Quantum protection is on in production
+  behind `pq.accounts` (experimental)." (github.com/starknet-innovation/bramble/issues/1140).
+  Krusty KMS pins fn-dsa-kgen to exactly 0.4.0 ("key derivation must not change under a dependency
+  update", `crates/kms/Cargo.toml`). Profile B has no wallet implementation; it exists in this
+  repository as a draft.
 - Tree. Profile A uses SLIP-0021, whose master key `HMAC-SHA512("Symmetric key seed", S)` is
   separate from BIP-32's `"Bitcoin seed"`; its path has no elliptic-curve nodes. Profile B uses the
   secp256k1 BIP-32 tree under BIP-85; pqhd forbids exporting extended public or private keys for
@@ -245,7 +249,9 @@ accounts move to the new key by rotation.
 ## Implementation
 
 Profile A is implemented in Krusty KMS (Rust, with the wasm package @starknetfoundation/krusty-kms-wasm).
-This repository adds, under `signer/test/krusty-ref/`, an independent reproduction:
+This repository adds, under `signer/test/krusty-ref/`, a reproduction outside Krusty KMS: the seed
+steps and the felt encoding are written separately in JavaScript, and key generation is checked
+with the same author's C code against his Rust crate:
 
 - `krusty_derive.mjs`: steps 1 to 4 of profile A with @scure/bip39 and @noble/hashes, checked
   against the four example keys of SLIP-0021 itself.
@@ -287,7 +293,7 @@ Dependencies: @scure/bip39 1.6.0, @scure/bip32 1.7.0, @noble/hashes 1.6.1,
 
 Profile A: `signer/test/vectors/krusty-falcon-512.json`. Public BIP-39 test phrases only. Each case
 records the keygen seed, the FN-DSA seed, the SHA-256 of `h` encoded as a round-3 Falcon public key
-(897 bytes) and the 29 felts. Only cases where the independent reproduction and Krusty KMS 4.1.0
+(897 bytes) and the 29 felts. Only cases where this repository's reproduction and Krusty KMS 4.1.0
 agree are included: 11 of 11 (2026-12-15). The rows `abandon x11 + about` with account 0 and with
 "TREZOR", account 1 are the two Falcon-512 cases of Krusty KMS's own fixture; their keygen seeds and
 felts equal the fixture's.
@@ -334,7 +340,7 @@ reference C code (step 5, byte-identical keys for the 5 outputs and 100 further 
   2026-11-22) states that Falcon "will be published in FIPS 206 (in development)", and no public
   draft was found on csrc.nist.gov as of 2026-11-22. A re-check on 2026-12-15 could not reach
   csrc.nist.gov (HTTP 503); no report of a published draft was found elsewhere. Either profile's key
-  generation may differ from the final FN-DSA key generation. This is the main reason the draft is
+  generation may differ from the final FN-DSA key generation. This is the main reason profile B is
   testnet-only.
 - Reserved registry index (profile B). Deriving under a reserved pqhd index is outside pqhd
   conformance (registry rule 3); keys under profile B MUST NOT be presented as pqhd keys.
@@ -363,11 +369,12 @@ reference C code (step 5, byte-identical keys for the 5 outputs and 100 further 
 - 2026-11-22: draft v0 (profile B only), written in the starknet-pq-account repository, not
   submitted.
 - 2026-12-15: revision. Krusty KMS v4.1.0 derivation documented as profile A, with 11 of 11
-  vectors reproduced by an independent implementation. Profile B vectors reproduced by the pqhd
+  vectors reproduced outside Krusty KMS (seed steps and felt encoding written separately, key
+  generation checked with c-fn-dsa, the same author's C code). Profile B vectors reproduced by the pqhd
   Python reference and the Falcon reference C code. Registry, FIPS 206 and roadmap status
   re-checked.
-- Open question: which derivation Starknet standardises. If it is the Krusty KMS one, this draft
-  is cut down to profile A.
+- Open question: which derivation Starknet standardises, and, if it is Krusty KMS's, whether its
+  authors want help writing it up as a SNIP.
 
 References: Krusty KMS (github.com/starknet-innovation/krusty-kms, pull request #284, v4.1.0);
 Bramble v0.10.13; SLIP-0021; c-fn-dsa (github.com/pornin/c-fn-dsa) and fn-dsa-kgen 0.4.0; pqhd
