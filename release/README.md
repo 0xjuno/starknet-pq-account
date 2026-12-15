@@ -54,7 +54,7 @@ from `.keys/*-state.json` files. Set `PQ_VERIFIER=<id>` to choose a verifier.
 
 ```sh
 (cd signer && npm install --no-package-lock --no-audit --no-fund)
-(cd contracts && scarb build)
+(cd contracts && ASDF_SCARB_VERSION=2.18.0 scarb build)   # the release toolchain; the repo default is 2.22.0
 node scripts/release_manifest.mjs --check   # offline; also run by CI
 node scripts/release_manifest.mjs --chain   # read-only: declared on Sepolia, guard instance, declare txs
 node scripts/build_page.mjs --check         # docs/index.html is built from its template
@@ -88,6 +88,128 @@ See the README's [Limits](../README.md#limits). In short: testnet only, unaudite
 review outstanding (#9). The guarded switch needs a working active verifier, and it doesn't support
 Poseidon-verifier accounts or directly deployed `HybridShakeAccount` accounts. Compact and record
 can't be declared, and small fits in a block with a 6.2% margin.
+
+## Release `testnet-v1.1`: the review candidate build
+
+[`testnet-v1.1.json`](testnet-v1.1.json) pins the `testnet-v1` classes built from the same source
+with Scarb and Cairo 2.22.0 (Sierra 1.10.0), the build
+[`audit-prep.md`](../contracts/docs/audit-prep.md#3-release-toolchain-build) names as the candidate
+for an independent review. It is not reviewed yet. `testnet-v1` stays as declared, and accounts on
+it keep running its classes. The five declarable classes were declared on Sepolia on 2026-12-12
+(`signer/declare_release.mjs`, which checks each built artifact against the manifest before
+sending):
+
+| Class | Role | Class hash | Declare tx |
+| --- | --- | --- | --- |
+| `HybridShakeVerifierPfSmall` | verifier, optimized (`shake-pf-small-v1`) | `0x4321d51ad923202d31007b907a1bd39dcba06bb7e0cf090aadb33c1fbdd451b` | [0x4f5b2226…](https://sepolia.voyager.online/tx/0x4f5b222601332f7b6cbd5e087d9839ce403f16bfa3815d7a65ec472c7e747b8) |
+| `HybridShakeAccount` | verifier, **default** (`shake-baseline`) | `0x57ee28a53d97b8a6d209cbbce454767546abad45332f32e394028b59c987a4c` | [0x1c5dbfd6…](https://sepolia.voyager.online/tx/0x1c5dbfd6eb054d959e4a94161d3dc8e8c09e0843e8da0f3e29f5cd378edd502) |
+| `HybridPoseidonAccount` | verifier (`poseidon`, other scheme) | `0x3297fd14cdff829c74f581d9ce4d5f578fe273435d26589ef9a1483a7d5baa0` | [0x22505f48…](https://sepolia.voyager.online/tx/0x22505f48f8fd14fe290b9bce8ee424d95870d36c2a7c0df32a5551d699011f9) |
+| `HybridMigratableAccount` | account | `0x5045c724cbb4f395231cbdfe41bfd5ca2799a97ac5cd8331356613581fb40d8` | [0x6bf0ff8b…](https://sepolia.voyager.online/tx/0x6bf0ff8b7c5a77acba905e6901c756f7964633623bbddccce502e7eaf349006) |
+| `VerifierSwitchGuard` | guard | `0x5c9ec30a24e573e08cad04ad71204f8fd638767b8a6c80a3ba085f3bf3c38d5` | [0x700036ae…](https://sepolia.voyager.online/tx/0x700036aec790e285579ff628b0aedd6106af0041abb2073f869b2bacae3b3b3); instance `0x62d63d5c…9bce` |
+| `HybridShakeVerifierPfCompact`, `HybridShakeVerifierPfRecord` | verifiers | see the manifest | cannot be declared (over the block's L2 gas cap) |
+
+Checked on Sepolia the same day, with `PQ_RELEASE=testnet-v1.1` (the scripts then read this
+manifest; the default stays `testnet-v1`):
+
+- [`testnet-v1.1-evidence.json`](testnet-v1.1-evidence.json): fresh accounts of Argent 0.4.0,
+  Argent 0.5.0, Braavos 1.2.0, OpenZeppelin and Xverse migrated in place to the
+  `testnet-v1.1` account with the baseline verifier (`PQ_MATRIX_RUN=v11 wallet_migrate_demo.mjs`).
+  For each: the stored keys equal the words, the balance dropped by exactly the fee, a hybrid
+  transfer succeeded, an ECDSA-only transfer was rejected in `__validate__`.
+- [`testnet-v1.1-switch.json`](testnet-v1.1-switch.json): on the Argent 0.5.0 account, the guarded
+  switch baseline to small, a transfer, an ECDSA-only transfer rejected, a switch to Poseidon
+  refused in simulation (`Migratable: verifier rejects`), the switch back to baseline and a
+  transfer (`PQ_PF06_RUN=v11 pf06_sepolia.mjs`).
+
+L2 gas next to the `testnet-v1` runs of the same transaction from the same wallet class with the
+same verifier (`testnet-v1`: wallet matrix of 2026-11-16 on `0x5faf94f2…`):
+
+| Transaction | `testnet-v1` (Scarb 2.18.0) | `testnet-v1.1` (Scarb 2.22.0) |
+| --- | ---: | ---: |
+| Migration, Argent 0.5.0 | 74.7M | 70.4M |
+| Migration, Braavos 1.2.0 | 70.1M | 74.5M |
+| Migration, OpenZeppelin | 137.6M | 137.6M |
+| Migration, Argent 0.4.0 / Xverse (classes older than Sierra 1.7, Cairo-steps accounting) | 153.5M / 138.0M | 138.0M / 153.5M |
+| Hybrid transfer, baseline verifier (five accounts) | 49.6M to 53.95M | 49.6M to 53.95M |
+
+Every `testnet-v1.1` value lies within the spread the `testnet-v1` runs show for the same kind of
+transaction: transfers of 49.6M and 53.95M occur in both builds, and the Argent 0.4.0 and Xverse
+migrations take the same two values in swapped order. The labels were checked: in both runs each
+account ran its listed wallet class in the block before its migration (`starknet_getClassHashAt`).
+The value follows the account, not the build: three more transfers from the `testnet-v1.1` Argent
+0.5.0 account used 53,947,303, 53,947,343 and 53,952,793 L2 gas, the same value as its first
+transfer, while other accounts of the same build used 49.6M. Why an account lands on one value or
+the other was not checked. The guarded switch on `testnet-v1.1` used 111.3M L2 gas to small and 143.1M back to the
+baseline, and a transfer on small 29.6M. There is no guarded switch on record for the
+`testnet-v1` class `0x5faf94f2…`: the 81M to 87M in the README's cost table and in
+`testnet-v1-evidence.json` ran on an earlier account class, before the account itself checked the
+switch transaction's signature under the new verifier.
+
+```sh
+(cd contracts && ASDF_SCARB_VERSION=2.22.0 scarb build)
+node scripts/release_manifest.mjs --check --release testnet-v1.1   # offline; also run by CI
+node scripts/release_manifest.mjs --chain --release testnet-v1.1   # read-only: declared, declare txs, guard instance
+```
+
+The kit's allow lists (`KNOWN_VERIFIERS`, `KNOWN_MIGRATABLE_CLASSES`) hold both builds;
+`signer/verifiers_check.mjs` keeps them equal to the two manifests. Same limits as `testnet-v1`.
+
+## Release `testnet-v2`: ML-DSA-44
+
+[`testnet-v2.json`](testnet-v2.json) pins the three classes PF-13 declared on Sepolia on
+2026-11-26 ([`bench/pf13`](../bench/pf13/README.md#sepolia-receipts-plan-step-10-2026-11-26)) and
+the Falcon-1024 verifier PF-14 declared the same day ([`bench/pf14`](../bench/pf14/README.md#sepolia-receipts-a9-2026-11-26)):
+
+| Class | Role | Class hash | Declare tx |
+| --- | --- | --- | --- |
+| `HybridMigratableAccountV2` | account (scheme switch, `set_pq_key`) | `0x7c7c9de03f30291427331176d5e64922c6f457c0ebf86ce09555f485091b154` | [0x531e2875…](https://sepolia.voyager.online/tx/0x531e2875a033559659bcd9e82030c2a903aea90c7aa87529af97d2c5b2e43e3) |
+| `HybridMlDsa44Verifier` | verifier (`ml-dsa-44`, setup `MlDsa44KeySetup`) | `0x35cd62eef749b97d512003946b8e286c6a642352c83aa3a018598f6d15a5974` | [0x55b2e1cf…](https://sepolia.voyager.online/tx/0x55b2e1cf3bb6962e1778f77c6fce731d77953a12f6bfa59ecdf44a24718514b) |
+| `MlDsa44KeySetup` | setup (writes the key's cache once) | `0x7aa0d9ef9ad35319d5170fc1d2661ff03f98c8fd7df0fd8122c03f20cd7e088` | [0x65cbd374…](https://sepolia.voyager.online/tx/0x65cbd374c750205134da3561e820eb62e71996c7fb0633b42d2b49dbe12b990) |
+| `HybridShakeVerifierFalcon1024` | verifier (`falcon-1024`, no setup) | `0x647ae0aa39903ec2e15c33bee124ff72120e63ad39adc5368cc52799cd4661d` | [0x62cffff0…](https://sepolia.voyager.online/tx/0x62cffff0c2ef735b3537812a4de33dc7f183322202ca726b3ce735bef4ccc62) |
+
+Each verifier entry names its `scheme` and, if it has one, its `setup` class. The source pins are
+the two lanes' baseline bundles (ML-DSA-44 `78c83599…`, Falcon-1024 `bf7fd878…`; parent of both:
+cairo-pq-verifiers `bece5c07…`), the ML-DSA-44 record patch `mj_2e2f9dde` and the ported
+`cache.cairo`, and the Falcon-1024 record patch `fk_29560355` (each lane's `SHA256SUMS`; patch keys
+are prefixed with the lane).
+Toolchain: scarb and Cairo 2.22.0, Sierra 1.10.0 (the only version Sepolia declared that day),
+snforge 0.64.1, universal-sierra-compiler 2.11.0-rc.1. Falcon-512 verifiers stay in
+`testnet-v1`; a V2 account can use them.
+
+```sh
+(cd contracts && ASDF_SCARB_VERSION=2.22.0 scarb build)
+node scripts/release_manifest.mjs --check --release testnet-v2   # offline; also run by CI
+node scripts/release_manifest.mjs --chain --release testnet-v2   # read-only: declared, declare txs match
+```
+
+Same limits as `testnet-v1`: experimental, unaudited, testnet only. The kit does not yet read this
+manifest: `signer/verifiers.mjs` reads `testnet-v1` only, and the scheme table that would dispatch
+on `scheme` is PF-14 work.
+
+The `HybridMigratableAccountV2` build above is deprecated (`deprecated` in `testnet-v2.json`): its
+`upgrade` does not check the class it installs. `--check` lists it without rebuilding it.
+
+## Release `testnet-v2.1`: upgrade guard
+
+[`testnet-v2.1.json`](testnet-v2.1.json) pins `HybridMigratableAccountV2` and
+`HybridDormantAccount` with the upgrade guard: `upgrade` installs only a class that returns
+`UPGRADE_GUARD_VERSION` or more from `upgrade_guard_version()` and still reads the stored PQ key as
+registered ([`scheme-switch.md`](../contracts/docs/scheme-switch.md)). The two verifiers and the
+setup are the `testnet-v2` declarations, unchanged. The two accounts were declared on Sepolia on
+2026-12-11: `HybridMigratableAccountV2` `0x39b39bcd…9fbc`
+([0x436df73c…](https://sepolia.voyager.online/tx/0x436df73c23e37bd02045245b5e7c01163e898536d983dbf19a733b3a5b15cdd)) and `HybridDormantAccount`
+`0x53b2c208…d4e8` ([0x2aa73b37…](https://sepolia.voyager.online/tx/0x2aa73b37b3a7912ca6b98d854e19f48222f5177e288c5fe6e00086ccb1ffffc)).
+
+Checked on Sepolia the same day ([`testnet-v2.1-evidence.json`](testnet-v2.1-evidence.json),
+`signer/v21_guard_sepolia.mjs`): from a V2.1 account with a Falcon-1024 key, `upgrade` to the
+`testnet-v1` class and to the `testnet-v2` V2 both revert with `Migratable: unguarded class`;
+`upgrade` to V2.1 succeeds; a dormant account, once activated, upgrades to V2.1.
+
+```sh
+(cd contracts && ASDF_SCARB_VERSION=2.22.0 scarb build)
+node scripts/release_manifest.mjs --check --release testnet-v2.1   # offline; also run by CI
+node scripts/release_manifest.mjs --chain --release testnet-v2.1   # read-only: declared, declare txs match
+```
 
 ## Tagging
 

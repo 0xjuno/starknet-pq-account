@@ -6,9 +6,10 @@
 //   node scripts/build_page.mjs --check   # exit 1 if a page is not what this builds
 //
 // The pages get: the public page config (signer/browser-wallet.config.json), a label for each
-// verifier pinned in release/testnet-v1.json, the Falcon NTT roots, and verifierLabel from
-// signer/page_verifier.mjs. The challenge page also gets the pinned migratable class and the
-// Provably Fast small verifier class. Everything in them is public.
+// verifier pinned in release/testnet-v1.json and for the declared Falcon-1024 and ML-DSA-44 verifiers
+// (their Sepolia receipts), the Falcon NTT roots (up to n = 1024 for the demo, n = 512 for the
+// challenge), and verifierLabel from signer/page_verifier.mjs. The challenge page also gets the
+// pinned migratable class and the Provably Fast small verifier class. Everything in them is public.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,6 +28,13 @@ for (const [id, name] of Object.entries(release.verifiers)) {
   if (!LABELS[id]) throw new Error(`no page label for verifier "${id}"; add one to scripts/build_page.mjs`);
   verifiers[release.classes[name].class_hash] = LABELS[id];
 }
+// Verifier classes declared on Sepolia outside the release manifest, by the class hash in their
+// Sepolia receipts (scarb 2.22.0 builds; a build with another toolchain hashes differently).
+const DECLARED = [
+  ["bench/pf14/sepolia.json", "HybridShakeVerifierFalcon1024", "Provably Fast Falcon-1024 record (falcon1024-pf-record)"],
+  ["bench/pf13/sepolia.json", "HybridMlDsa44Verifier", "Provably Fast ML-DSA-44 record, cached (mldsa44-pf-record)"],
+];
+for (const [file, name, label] of DECLARED) verifiers[JSON.parse(read(file)).classes[name]] = label;
 const config = { ...JSON.parse(read("signer/browser-wallet.config.json")), verifiers };
 const labelFn = read("signer/page_verifier.mjs").replace(/^\/\/.*\n/gm, "").replace(/^export /m, "").trim();
 const roots = read("signer/falcon_ntt_roots.json").trim();
@@ -46,7 +54,8 @@ const pages = [
     build: () => {
       let page = read("signer/browser-wallet.template.html");
       page = fill(page, "__CONFIG__", JSON.stringify(config));
-      page = fill(page, "__ROOTS__", roots);
+      // falcon.py's NTT roots up to n = 1024 (a superset of falcon_ntt_roots.json), for both schemes.
+      page = fill(page, "__ROOTS__", read("signer/falcon1024_ntt_roots.json").trim());
       return fill(page, "__PAGE_VERIFIER__", labelFn);
     },
   },
