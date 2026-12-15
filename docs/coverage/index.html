@@ -44,7 +44,7 @@
   .stats { display:grid; grid-template-columns:1fr 1fr; margin-top:32px; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
   .stat { padding:20px 0; }
   .stat + .stat { padding-left:24px; border-left:1px solid var(--line); }
-  .stat .lbl { color:var(--sub); font-size:13px; line-height:1.5; }
+  .stat .lbl { color:var(--sub); font-size:13px; line-height:1.5; min-height:39px; }
   .stat .val { display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; margin-top:6px; }
   .stat b { font-size:32px; line-height:1.2; letter-spacing:-0.01em; font-weight:700; color:var(--ink); }
   .stat .delta { font-size:15px; color:var(--mute); white-space:nowrap; }
@@ -118,6 +118,7 @@
     .lead { font-size:16px; }
     .stats { grid-template-columns:1fr; margin-top:24px; }
     .stat + .stat { padding-left:0; border-left:0; border-top:1px solid var(--line); }
+    .stat .lbl { min-height:0; }
     .stat b { font-size:28px; }
     th, td { padding:9px 6px 9px 0; }
   }
@@ -261,7 +262,7 @@
     delta($(".delta", s), lastBtc, prevBtc);
     const sub = $(".sub", s); sub.replaceChildren();
     sub.append(text(document.createElement("span"), `${fmtBtc(lastBtc.migratableBtc)} of ${fmtBtc(lastBtc.stakedBtc)} BTC, ${fmtInt(lastBtc.delegatorAccounts)} delegating accounts`));
-    sub.append(text(document.createElement("span"), `Measured ${longDate(lastBtc.date)}, ${utc(lastBtc.takenAt)}`));
+    sub.append(text(document.createElement("span"), `Measured ${utc(lastBtc.takenAt)}`));
   }
   if (lastS) {
     const s = $("#stat-senders");
@@ -277,7 +278,7 @@
       sub.append(text(document.createElement("span"), `Blocks ${fmtInt(w.fromBlock)} to ${fmtInt(w.toBlock)}, ${utc(w.fromTime)} to ${utc(w.toTime)}`));
       sub.append(text(document.createElement("span"), `${fmtInt(sb.read)} of ${fmtInt(sb.planned)} sampled blocks read, ${fmtInt(sb.failed)} failed; ${fmtInt(lastS.inspectErrors ?? 0)} accounts could not be inspected`));
     }
-    sub.append(text(document.createElement("span"), `Measured ${longDate(lastS.date)}, ${utc(lastS.takenAt)}`));
+    sub.append(text(document.createElement("span"), `Measured ${utc(lastS.takenAt)}`));
   }
 
   // Line chart: one series, hover crosshair, focusable points, direct label on the last point.
