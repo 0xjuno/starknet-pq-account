@@ -1,20 +1,30 @@
 // Read-only mainnet measurement: of the BTC staked on Starknet, how much sits in accounts the kit
 // can migrate today? BTC delegation pools (staking contract events) -> pool members (NewPoolMember
-// events, scanned once across all addresses) -> current delegated amount per member
+// events, scanned across all addresses and cached by block) -> current delegated amount per member
 // (get_pool_member_info_v1) -> inspectAccount on each member. Writes aggregates only to SURVEY_DIR.
+//   PQ_KEYS_DIR=<dir> node btc_staking_coverage.mjs
+// Caches under KEYS: btc-pools.json (pool list; btc_pools_update.mjs extends it) and
+// btc-members-scan.json (member scan position and pairs). Both hold public on-chain data only.
 import { RpcProvider, hash, num } from "starknet";
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { inspectAccount } from "./pq_account_kit.mjs";
 import { KEYS, SURVEY_DIR } from "./config.mjs";
 
-const provider = new RpcProvider({ nodeUrl: process.env.PQ_MAINNET_RPC || "https://api.zan.top/public/starknet-mainnet/rpc/v0_10" });
+// Each request gets a 30 s limit: a public node that holds a connection open would otherwise stall
+// the run with no error (seen on 2026-12-15); the timeout error is one the retry below waits out.
+const provider = new RpcProvider({
+  nodeUrl: process.env.PQ_MAINNET_RPC || "https://api.zan.top/public/starknet-mainnet/rpc/v0_10",
+  baseFetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(30_000) }),
+});
 const DEC = { WBTC: 8, tBTC: 18, SolvBTC: 18, LBTC: 8, strkBTC: 8 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function retry(fn, tries = 8) {
   for (let i = 0; ; i++) {
     try { return await fn(); } catch (e) {
-      if (i + 1 >= tries || !/cu limit|429|rate|too fast|ECONNRESET|fetch failed|timeout/i.test(e?.message || "")) throw e;
-      await sleep(1500 * (i + 1));
+      // Public nodes throttle in several dialects (HTTP 429, "cu limit", zan.top's -32007 "method
+      // requested busy; too many requests per second"); wait them all out.
+      if (i + 1 >= tries || !/cu limit|429|rate|too fast|too many requests|busy|-32007|ECONNRESET|fetch failed|timeout/i.test(e?.message || "")) throw e;
+      await sleep(2000 * (i + 1));
     }
   }
 }
@@ -46,12 +56,23 @@ const poolToken = new Map(pools.map((p) => [BigInt(p.pool), p.token]));
 const fromBlock = Math.min(...pools.map((p) => p.block));
 console.log(`pools ${pools.length}, scanning NewPoolMember from block ${fromBlock}`);
 
-// 1. members: one scan over all addresses, keep events emitted by a BTC pool
+// 1. members: NewPoolMember events across all addresses, kept when a BTC pool emitted them. The
+//    scan position and the pairs found so far are cached in KEYS/btc-members-scan.json, so the next
+//    run reads only the blocks since (an account that leaves a pool and comes back emits the event
+//    again, and the amount is read live in step 2 either way). Pools that were not in the list at
+//    the last scan are rescanned from their creation block.
 const key = hash.getSelectorFromName("NewPoolMember");
-const members = new Map(); // `${pool}:${member}` -> {pool, member, token}
+const SCAN = `${KEYS}/btc-members-scan.json`;
+const cache = existsSync(SCAN) ? JSON.parse(readFileSync(SCAN, "utf8")) : { toBlock: fromBlock - 1, pools: [], members: [] };
+const cachedPools = new Set(cache.pools.map((p) => BigInt(p)));
+const unscanned = pools.filter((p) => !cachedPools.has(BigInt(p.pool)) && p.block <= cache.toBlock).map((p) => p.block);
+const scanFrom = Math.min(cache.toBlock + 1, ...unscanned);
+const latest = await retry(() => provider.getBlockNumber());
+const members = new Map(cache.members.map((m) => [`${m.pool}:${m.member}`, m])); // `${pool}:${member}` -> {pool, member, token}
+console.log(`members cached ${members.size} (scanned to ${cache.toBlock}), scanning blocks ${scanFrom}..${latest}`);
 let token, page = 0;
 do {
-  const r = await retry(() => provider.getEvents({ keys: [[key]], from_block: { block_number: fromBlock }, to_block: "latest", chunk_size: 1000, continuation_token: token }));
+  const r = await retry(() => provider.getEvents({ keys: [[key]], from_block: { block_number: scanFrom }, to_block: { block_number: latest }, chunk_size: 1000, continuation_token: token }));
   for (const e of r.events) {
     const t = poolToken.get(BigInt(e.from_address));
     if (!t) continue;
@@ -62,6 +83,7 @@ do {
   if (page % 20 === 0) console.log(`  page ${page}, members ${members.size}`);
   await sleep(150);
 } while (token);
+writeFileSync(SCAN, JSON.stringify({ toBlock: latest, pools: pools.map((p) => p.pool), members: [...members.values()] }, null, 2));
 console.log(`members (pool, account) pairs: ${members.size}`);
 
 // 2. current delegated amount per member
@@ -85,6 +107,7 @@ for (const r of rows) {
     let info;
     try { info = await retry(() => inspectAccount(provider, r.member)); } catch (e) { info = { kind: "error", migratable: false, needs: [], reason: (e?.message || "").slice(0, 80) }; }
     byAddr.set(r.member, info);
+    if (byAddr.size % 100 === 0) console.log(`  classified ${byAddr.size} accounts`);
     await sleep(150);
   }
   Object.assign(r, { kind: byAddr.get(r.member).kind, version: byAddr.get(r.member).version, migratable: byAddr.get(r.member).migratable, reason: byAddr.get(r.member).reason, needs: byAddr.get(r.member).needs });
@@ -97,6 +120,8 @@ const round = (o) => Object.fromEntries(Object.entries(o).sort((a, b) => b[1] - 
 const migr = rows.filter((r) => r.migratable);
 const summary = {
   network: "starknet-mainnet", takenAt: new Date().toISOString(), pools: pools.length,
+  // Block height when the member scan ended; amounts and classes are read at "latest" after it.
+  blockAtScan: latest, membersScan: { fromBlock: scanFrom, toBlock: latest, cachedBefore: cache.members.length },
   delegatorAccounts: byAddr.size, positions: rows.length, stakedBtcInPools: Number(total.toFixed(4)),
   migratableBtc: Number(sum(migr).toFixed(4)), migratableShare: `${((100 * sum(migr)) / total).toFixed(1)}%`,
   migratableAccounts: [...byAddr.values()].filter((i) => i.migratable).length,

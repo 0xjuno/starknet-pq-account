@@ -64,6 +64,8 @@ jobs:
         run: node scripts/release_manifest.mjs --check
       - name: docs/index.html is built from its template
         run: node scripts/build_page.mjs --check
+      - name: docs/coverage/data/history.json matches signer/survey
+        run: node scripts/coverage_data.mjs --check
 
   falcon-differential:
     runs-on: ubuntu-24.04

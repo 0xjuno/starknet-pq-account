@@ -8,10 +8,20 @@ from the browser.
 
 - Real accounts of eleven wallet classes (Argent 0.3.0 to 0.5.0, Xverse, OKX, Braavos 1.0 to
   1.2, two OpenZeppelin classes) were migrated on Sepolia.
-- Of the 686 BTC delegated in Starknet staking on November 16, 2026, 631 BTC (92.0%) sits in
+- Of the 686 BTC delegated in Starknet staking on November 16, 2026, 631 BTC (92.0%) sat in
   accounts this kit migrates today, including all ten largest delegators.
+- Measured again on November 21, 2026 (631.1 of 686.0 BTC, 92.0%) and December 15, 2026 (341.8
+  of 396.3 BTC, 86.3%, all ten largest delegators still migratable). Between the two, delegated
+  BTC fell from 686.0 to 396.3 as large SolvBTC delegations left; the BTC that left sat in
+  migratable accounts (631.1 to 341.8) and the BTC the kit cannot migrate stayed at 54.5 (54.9
+  before). The figure is taken weekly and shown on the
+  [coverage board](https://0xjuno.github.io/starknet-pq-account/coverage/).
 - In two samples of 400 accounts that sent mainnet transactions (October 19 and November 16,
   2026), 90.5% and 87.5% use a class this kit migrates. See [`contracts/docs/wallet-coverage.md`](contracts/docs/wallet-coverage.md).
+- From November 21, 2026 that sample is a fixed 24 hour window of sampled blocks, which leans
+  further toward frequent senders: 74.3% of the 191 senders seen that day, and 79.3% of the 400
+  inspected on December 15, 2026 (517 seen in 2,000 sampled blocks, none failed). The weekly values
+  and the definition are on the [coverage board](https://0xjuno.github.io/starknet-pq-account/coverage/).
 - A validator's staker and operational accounts were migrated in place while staking on Sepolia,
   and attested with the hybrid signature the next epoch. See [`contracts/docs/validators.md`](contracts/docs/validators.md).
 - With the Provably Fast small verifier from the StarkWare and Starknet Foundation Falcon

@@ -1,9 +1,11 @@
 // Brings a cached BTC delegation pool list (KEYS/btc-pools.json, written by btc_staking_coverage.mjs)
 // up to date: scans NewDelegationPool events only from the block after the last cached pool, in
 // bounded block windows, because a single scan from genesis can stall on public RPC nodes.
-//   PQ_KEYS_DIR=<dir> node btc_pools_update.mjs <cached btc-pools.json>
+//   PQ_KEYS_DIR=<dir> node btc_pools_update.mjs [cached btc-pools.json]
+// Without a cached file (first run on a fresh machine or CI runner) it scans from the block before
+// the first BTC pool, still in bounded windows, and writes KEYS/btc-pools.json.
 import { RpcProvider, hash, num } from "starknet";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { KEYS } from "./config.mjs";
 
 const provider = new RpcProvider({ nodeUrl: process.env.PQ_MAINNET_RPC || "https://api.zan.top/public/starknet-mainnet/rpc/v0_10" });
@@ -24,9 +26,13 @@ async function retry(fn, tries = 8) {
     }
   }
 }
-const cached = JSON.parse(readFileSync(process.argv[2], "utf8"));
+// The staking contract's first BTC pool was created at mainnet block 2,199,520 (btc-pools.json of
+// 2026-10-19); a fresh scan starts just below it.
+const FIRST_BTC_POOL_BLOCK = 2199000;
+const file = process.argv[2] || `${KEYS}/btc-pools.json`;
+const cached = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
 const seen = new Set(cached.map((p) => BigInt(p.pool)));
-const from = Math.max(...cached.map((p) => p.block)) + 1;
+const from = cached.length ? Math.max(...cached.map((p) => p.block)) + 1 : FIRST_BTC_POOL_BLOCK;
 const latest = await retry(() => provider.getBlockNumber());
 const key = hash.getSelectorFromName("NewDelegationPool");
 const STEP = 50000;
@@ -47,5 +53,6 @@ for (let a = from; a <= latest; a += STEP) {
     await sleep(120);
   } while (t);
 }
+mkdirSync(KEYS, { recursive: true });
 writeFileSync(`${KEYS}/btc-pools.json`, JSON.stringify(cached, null, 2));
 console.log(`pools: ${cached.length} (${added} new since block ${from}, scanned to ${latest})`);
