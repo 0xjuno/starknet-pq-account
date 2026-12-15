@@ -10,7 +10,12 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { inspectAccount } from "./pq_account_kit.mjs";
 import { KEYS, SURVEY_DIR } from "./config.mjs";
 
-const provider = new RpcProvider({ nodeUrl: process.env.PQ_MAINNET_RPC || "https://api.zan.top/public/starknet-mainnet/rpc/v0_10" });
+// Each request gets a 30 s limit: a public node that holds a connection open would otherwise stall
+// the run with no error (seen on 2026-12-15); the timeout error is one the retry below waits out.
+const provider = new RpcProvider({
+  nodeUrl: process.env.PQ_MAINNET_RPC || "https://api.zan.top/public/starknet-mainnet/rpc/v0_10",
+  baseFetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(30_000) }),
+});
 const DEC = { WBTC: 8, tBTC: 18, SolvBTC: 18, LBTC: 8, strkBTC: 8 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function retry(fn, tries = 8) {
@@ -102,6 +107,7 @@ for (const r of rows) {
     let info;
     try { info = await retry(() => inspectAccount(provider, r.member)); } catch (e) { info = { kind: "error", migratable: false, needs: [], reason: (e?.message || "").slice(0, 80) }; }
     byAddr.set(r.member, info);
+    if (byAddr.size % 100 === 0) console.log(`  classified ${byAddr.size} accounts`);
     await sleep(150);
   }
   Object.assign(r, { kind: byAddr.get(r.member).kind, version: byAddr.get(r.member).version, migratable: byAddr.get(r.member).migratable, reason: byAddr.get(r.member).reason, needs: byAddr.get(r.member).needs });

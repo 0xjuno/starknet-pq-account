@@ -2,8 +2,10 @@ name: coverage board
 
 # Weekly, read-only mainnet measurements for docs/coverage: the share of delegated BTC and of
 # recent senders that sit in accounts this kit migrates. Needs no key or secret; the public RPC
-# is enough. Publishes only the aggregate JSON files (signer/survey, docs/coverage/data) and only
-# when scripts/coverage_gate.mjs passes; otherwise it opens an issue with the gate report.
+# is enough. Opens a pull request with only the aggregate JSON files (signer/survey,
+# docs/coverage/data) and only when scripts/coverage_gate.mjs passes; otherwise it opens an issue
+# with the gate report. The branch it runs on is protected by required status checks, which is
+# why the aggregates go up as a pull request and not as a direct push.
 
 on:
   schedule:
@@ -70,15 +72,34 @@ jobs:
       - name: Build the board data
         if: steps.gate.outcome == 'success' || inputs.force
         run: node scripts/coverage_data.mjs && node scripts/coverage_data.mjs --check
-      - name: Commit the aggregates
+      - name: Open a pull request with the aggregates
+        # The target branch is protected by required status checks, so the aggregates go up as a
+        # pull request. A pull request opened with the workflow's own token starts no workflow
+        # runs (GitHub rule), so a maintainer closes and reopens it (or pushes an empty commit)
+        # to get the required checks, then merges it.
         if: steps.gate.outcome == 'success' || inputs.force
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.ref_name }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add signer/survey docs/coverage/data
           git diff --cached --quiet && { echo "nothing new to publish"; exit 0; }
-          git commit -m "Coverage board: measurements of $(date -u +%F) [skip ci]"
-          git push
+          day=$(date -u +%F)
+          branch="coverage-board/$day"
+          git checkout -b "$branch"
+          git commit -m "Coverage board: measurements of $day"
+          git push -u origin "$branch"
+          {
+            echo "Measurements of $day from the coverage workflow (run $GITHUB_RUN_ID). Only the aggregate JSON files change."
+            echo
+            echo "Checks do not start on a pull request opened by the workflow token: close and reopen this pull request, or push an empty commit, then merge once they pass."
+            echo
+            cat gate.md
+          } > pr.md
+          gh pr create --base "$BASE" --head "$branch" --title "Coverage board: measurements of $day" --body-file pr.md --label coverage-board \
+            || gh pr create --base "$BASE" --head "$branch" --title "Coverage board: measurements of $day" --body-file pr.md
       - name: Open an issue instead of publishing
         if: steps.gate.outcome != 'success' && !inputs.force
         env:
