@@ -12,11 +12,15 @@ Experimental, unaudited, testnet only. Nothing here touches mainnet funds.
 shows the two mainnet measurements below over time: the share of delegated BTC in migratable
 accounts, and the share of recent senders on a migratable class.
 `.github/workflows/coverage.yml` runs the scripts every Monday against the public RPC node (no
-key, no secret), and `scripts/coverage_gate.mjs` lets the aggregate JSON files be committed only
+key, no secret), and `scripts/coverage_gate.mjs` lets the aggregate JSON files go up only
 if both measurements are present, the sample is not thin, and no share moved more than 5
 percentage points against the last published point with the same definition; otherwise the
-workflow opens an issue and publishes nothing. `scripts/coverage_data.mjs` turns
-`signer/survey/*.json` into `docs/coverage/data/history.json`, the only file the page reads.
+workflow opens an issue and publishes nothing. When the gate passes, the workflow opens a pull
+request with the JSON files (`main` is protected by required status checks, so it cannot push
+there). A pull request opened with the workflow's own token starts no checks, so a maintainer
+closes and reopens it, or pushes an empty commit, and merges it once the checks pass.
+`scripts/coverage_data.mjs` turns `signer/survey/*.json` into `docs/coverage/data/history.json`,
+the only file the page reads.
 
 From 2026-11-21 the sender sample uses a fixed 24 hour window (defined in its section below) so
 that weekly points compare. The two earlier samples used consecutive blocks over under an hour
@@ -148,7 +152,25 @@ walk of the same length does, and fewer sample blocks lean further. The shares b
 therefore lower than the two consecutive samples; compare weekly points with each other, not
 with the earlier two.
 
-On 2026-11-21
+On 2026-12-15
+([`signer/survey/mainnet-summary-2026-12-15.json`](../../signer/survey/mainnet-summary-2026-12-15.json)):
+window blocks 19,491,244 to 19,542,582 (2026-12-14 12:12 to 2026-12-15 12:12 UTC), 2,000 of 2,000
+sample blocks read (one in every 25 or 26, none failed), 9,700 INVOKE transactions in them, 517
+unique senders seen, 400 inspected (the cap, at an even stride over first appearance), 0
+inspections failed.
+
+- 317 of 400 inspected senders (79.3%) use a class this kit migrates; they sent 85.3% of the
+  INVOKE transactions of the inspected senders. 6 of the 317 have an Argent guardian, whose
+  co-signature the migration needs.
+- 293 of 400 (73.3%) are on the eleven classes migrated on Sepolia.
+- Not covered (83): 35 fixed-key accounts (no self-upgrade entry point), 25 accounts of other
+  classes, 15 Cairo 0 accounts, 5 Braavos accounts with a hardware or passkey signer, 3
+  Argent-based classes under another name.
+
+By class: Argent 0.4.0 109, OpenZeppelin-style 87, Argent 0.3.0 78, fixed-key 35, Braavos 1.2.0
+29, other 25, Cairo 0 15, Argent 0.3.1 10, Braavos 1.0.0 7, Braavos 1.1.0 2, Argent-based other 3.
+
+Earlier, on 2026-11-21
 ([`signer/survey/mainnet-summary-2026-11-21.json`](../../signer/survey/mainnet-summary-2026-11-21.json)):
 window blocks 18,259,148 to 18,310,247 (2026-11-20 11:21 to 2026-11-21 11:21 UTC), 288 sample
 blocks read, 874 INVOKE transactions in them, 191 unique senders, all 191 inspected. This first
@@ -177,7 +199,25 @@ Read-only. On a public RPC node the pool scan from genesis can stall, so
 member scan caches its position (`btc-members-scan.json`) so a later run reads only the blocks
 since. Both caches hold public on-chain data only.
 
-On 2026-11-21
+On 2026-12-15
+([`signer/survey/btc-staking-coverage-2026-12-15.json`](../../signer/survey/btc-staking-coverage-2026-12-15.json),
+member scan to block 19,550,934): 486 BTC pools, 856 delegating accounts, 396.3 BTC delegated
+(SolvBTC 188.6, WBTC 169.6, strkBTC 32.7, tBTC 5.1, LBTC 0.3).
+
+- 341.8 BTC (86.3%) sits in 757 accounts this kit migrates today; 322.1 BTC of it in Argent
+  0.4.0 accounts.
+- The ten largest delegating accounts hold 287.4 BTC (72.5%); nine are Argent 0.4.0 and one is
+  Braavos 1.2.0, all ten migratable. Of the 813 accounts delegating under 1 BTC, 735 (90%) can
+  migrate.
+- Not covered: 41.7 BTC in accounts of other classes (likely contracts rather than personal
+  wallets; unconfirmed), 11.9 BTC in Braavos accounts with a hardware or passkey signer,
+  0.9 BTC in an Argent-based class under another name.
+- The share is 5.7 points under November 21, more than the gate's 5 point limit, so this point
+  was checked by hand before publishing: delegated BTC fell from 686.0 to 396.3 (SolvBTC from
+  476.2 to 188.6), the BTC that left sat in migratable accounts (631.1 to 341.8), and the BTC the
+  kit cannot migrate stayed at 54.5 (54.9 on November 21).
+
+Earlier measurement, same method, on 2026-11-21
 ([`signer/survey/btc-staking-coverage-2026-11-21.json`](../../signer/survey/btc-staking-coverage-2026-11-21.json),
 member scan to block 18,308,978): 485 BTC pools, 884 delegating accounts, 686.0 BTC delegated
 (SolvBTC 476.2, WBTC 172.4, strkBTC 31.7, tBTC 5.2, LBTC 0.3).

@@ -1,0 +1,63 @@
+{
+  "network": "starknet-mainnet",
+  "rpc": "https://api.zan.top/public/starknet-mainnet/rpc/v0_10",
+  "method": "window-sampled",
+  "definition": "Unique INVOKE senders in 2000 evenly spaced blocks of the 24 h window ending at the latest block; at most 400 of them inspected, at an even stride over first appearance.",
+  "blocks": [
+    19491244,
+    19542582
+  ],
+  "hours": 24,
+  "windowHours": 24,
+  "window": {
+    "fromBlock": 19491244,
+    "toBlock": 19542582,
+    "fromTime": "2026-12-14T12:12:15.000Z",
+    "toTime": "2026-12-15T12:12:15.000Z",
+    "secondsPerBlock": 1.69
+  },
+  "sampledBlocks": {
+    "planned": 2000,
+    "read": 2000,
+    "failed": 0,
+    "failedBlocks": [],
+    "blockStride": 25.7,
+    "invokeTxs": 9700,
+    "uniqueSenders": 517
+  },
+  "senderCap": 400,
+  "uniqueSenders": 400,
+  "invokeTxs": 8394,
+  "byKind": {
+    "openzeppelin": 87,
+    "fixed-key": 35,
+    "other": 25,
+    "argent 0.4.0": 109,
+    "argent 0.3.0": 78,
+    "braavos 001.002.000": 29,
+    "braavos 001.000.000": 7,
+    "cairo0": 15,
+    "braavos 001.001.000": 2,
+    "argent 0.3.1": 10,
+    "argent-other 0.6.0": 2,
+    "argent-other 0.5.0": 1
+  },
+  "notMigratableReasons": {
+    "(migratable)": 317,
+    "fixed-key account": 35,
+    "other account": 25,
+    "Cairo 0 account: the wallet must upgrade it to Cairo 1 first": 15,
+    "Braavos with a hardware or passkey signer (would be dropped)": 5,
+    "argent-other account": 3
+  },
+  "inspectErrors": 0,
+  "migratable": 317,
+  "migratableShare": "79.3%",
+  "migratableWithoutExtraSignatures": 311,
+  "migratableWithoutExtraSignaturesShare": "77.8%",
+  "needsGuardian": 6,
+  "migratableOnSepoliaTestedClasses": 293,
+  "migratableOnSepoliaTestedClassesShare": "73.3%",
+  "migratableTxShare": "85.3%",
+  "takenAt": "2026-12-15T12:54:22.008Z"
+}
