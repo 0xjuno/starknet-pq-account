@@ -10,10 +10,12 @@ from the browser.
   1.2, two OpenZeppelin classes) were migrated on Sepolia.
 - Of the 686 BTC delegated in Starknet staking on November 16, 2026, 631 BTC (92.0%) sat in
   accounts this kit migrates today, including all ten largest delegators.
-- Measured again on November 21, 2026 (631 of 686 BTC, 92.0%) and December 15, 2026 (342 of
-  396 BTC, 86.3%, all ten largest delegators still migratable; large SolvBTC delegations left
-  while the BTC the kit cannot migrate stayed at about 55 BTC). The figure is taken weekly and
-  shown on the [coverage board](https://0xjuno.github.io/starknet-pq-account/coverage/).
+- Measured again on November 21, 2026 (631.1 of 686.0 BTC, 92.0%) and December 15, 2026 (341.8
+  of 396.3 BTC, 86.3%, all ten largest delegators still migratable). Between the two, delegated
+  BTC fell from 686.0 to 396.3 as large SolvBTC delegations left; the BTC that left sat in
+  migratable accounts (631.1 to 341.8) and the BTC the kit cannot migrate stayed at 54.5 (54.9
+  before). The figure is taken weekly and shown on the
+  [coverage board](https://0xjuno.github.io/starknet-pq-account/coverage/).
 - In two samples of 400 accounts that sent mainnet transactions (October 19 and November 16,
   2026), 90.5% and 87.5% use a class this kit migrates. See [`contracts/docs/wallet-coverage.md`](contracts/docs/wallet-coverage.md).
 - From November 21, 2026 that sample is a fixed 24 hour window of sampled blocks, which leans
