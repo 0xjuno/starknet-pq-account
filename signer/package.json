@@ -20,7 +20,7 @@
     "storage-check": "node storage_collision_check.mjs",
     "kit-check": "node kit_safety_check.mjs",
     "pqhd-falcon": "node pqhd_falcon.mjs",
-    "test:pqhd": "node --test test/pqhd_falcon.test.mjs"
+    "test:pqhd": "node --test test/pqhd_falcon.test.mjs test/krusty_falcon.test.mjs"
   },
   "dependencies": {
     "@noble/hashes": "1.6.1",
