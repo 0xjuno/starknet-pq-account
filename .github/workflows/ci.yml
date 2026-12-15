@@ -219,3 +219,5 @@ jobs:
         env:
           RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || format('{0}..{1}', github.event.before, github.sha) }}
         run: node scripts/check.mjs --commits "$RANGE"
+      - name: Compatibility scanner rules (offline, scripts/compat_scan_test.mjs)
+        run: node --test scripts/compat_scan_test.mjs
