@@ -4,6 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { HDKey } from "@scure/bip32";
 import { sha256 } from "@noble/hashes/sha2";
 import { bytesToHex } from "@noble/hashes/utils";
 import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
@@ -107,11 +110,12 @@ test("path layout for Starknet", () => {
   assert.equal(falconPath({ account: 1, index: 0 }), pqhdPath({ coinType: 9004, scheme: SCHEME_FALCON_512, account: 1, index: 0 }));
   assert.throws(() => falconPath({ account: 2 ** 31 }), PqhdError);
 });
-test("12 words are rejected in strict mode and accepted only with strict:false", () => {
-  const m12 = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-  assert.throws(() => validatePqhdMnemonic(m12), /24-word/);
-  assert.throws(() => deriveFalconSeed({ mnemonic: m12 }), PqhdError);
-  assert.equal(deriveFalconSeed({ mnemonic: m12, strict: false }).output.length, 48);
+const M12 = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+test("12 words are rejected and there is no override", () => {
+  assert.throws(() => validatePqhdMnemonic(M12), /24-word/);
+  assert.throws(() => deriveFalconSeed({ mnemonic: M12 }), PqhdError);
+  // The former non-conforming switch is gone: passing it changes nothing.
+  assert.throws(() => deriveFalconSeed({ mnemonic: M12, strict: false }), PqhdError);
 });
 test("passphrase, account and index each change the Falcon seed", () => {
   const m = starknet.cases[0].mnemonic;
@@ -119,4 +123,86 @@ test("passphrase, account and index each change the Falcon seed", () => {
   assert.notEqual(bytesToHex(deriveFalconSeed({ mnemonic: m, passphrase: "x" }).output), base);
   assert.notEqual(bytesToHex(deriveFalconSeed({ mnemonic: m, account: 1 }).output), base);
   assert.notEqual(bytesToHex(deriveFalconSeed({ mnemonic: m, index: 1 }).output), base);
+});
+
+// 6. Hygiene and pqhd Step 2 inside the BIP-32 walk (pqhd.mjs deriveHardened).
+function withDeriveChild(wrap, fn) {
+  const orig = HDKey.prototype.deriveChild;
+  HDKey.prototype.deriveChild = function (index) {
+    return wrap.call(this, orig, index);
+  };
+  try {
+    return fn();
+  } finally {
+    HDKey.prototype.deriveChild = orig;
+  }
+}
+test("an invalid BIP-32 child makes derivation fail instead of skipping to the next index", () => {
+  const c = starknet.cases[0];
+  const leaf = 2 ** 31 + c.index;
+  // Simulate what @scure/bip32 does for a zero child key: it returns the child at index + 1.
+  assert.throws(
+    () =>
+      withDeriveChild(
+        function (orig, index) {
+          return orig.call(this, index === leaf && this.depth === 5 ? index + 1 : index);
+        },
+        () => deriveFalconSeed({ mnemonic: c.mnemonic, account: c.account, index: c.index }),
+      ),
+    /forbids skipping/,
+  );
+});
+test("every BIP-32 node on the path has its private key and chain code zeroed", () => {
+  const c = starknet.cases[0];
+  const nodes = new Set();
+  const d = withDeriveChild(
+    function (orig, index) {
+      const child = orig.call(this, index);
+      nodes.add(this);
+      nodes.add(child);
+      return child;
+    },
+    () => deriveFalconSeed({ mnemonic: c.mnemonic, account: c.account, index: c.index }),
+  );
+  assert.equal(bytesToHex(d.output), c.output); // the walk does not change the result
+  assert.equal(nodes.size, 7); // master + six hardened levels
+  for (const n of nodes) {
+    assert.equal(n.privateKey, null);
+    assert.ok(n.chainCode.every((b) => b === 0));
+  }
+});
+
+// 7. Command line: words on standard input, warnings for argv secrets and --secret.
+const cli = fileURLToPath(new URL("../pqhd_falcon.mjs", import.meta.url));
+const runCli = (args, input) => spawnSync(process.execPath, [cli, ...args], { input, encoding: "utf8" });
+test("CLI reads the words from standard input and prints the vector key hash", () => {
+  const c = starknet.cases[0];
+  const r = runCli([], `${c.mnemonic}\n`);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, new RegExp(c.public_key_sha256));
+  assert.doesNotMatch(r.stdout, /secret key/);
+  assert.equal(r.stderr, "");
+});
+test("CLI reads an optional passphrase from the second line", () => {
+  const c = starknet.cases.find((x) => x.passphrase === "TREZOR");
+  const r = runCli(["--account", String(c.account), "--index", String(c.index)], `${c.mnemonic}\n${c.passphrase}\n`);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, new RegExp(c.public_key_sha256));
+});
+test("CLI warns when the words come from the command line, and on --secret", () => {
+  const c = starknet.cases[0];
+  const r = runCli(["--mnemonic", c.mnemonic, "--secret"], "");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, new RegExp(c.public_key_sha256));
+  assert.match(r.stdout, /secret key/);
+  assert.match(r.stderr, /warning: --mnemonic and --passphrase/);
+  assert.match(r.stderr, /warning: --secret prints/);
+});
+test("CLI refuses 12 words and no longer knows --allow-short", () => {
+  const r = runCli([], `${M12}\n`);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /24-word/);
+  const r2 = runCli(["--allow-short"], `${M12}\n`);
+  assert.notEqual(r2.status, 0);
+  assert.match(r2.stderr, /allow-short/);
 });

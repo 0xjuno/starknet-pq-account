@@ -1,10 +1,15 @@
 // pqhd derivation (draft v0.1.0): post-quantum key seeds from a BIP-39 mnemonic.
 // Spec: https://github.com/pqdh/pqhd/blob/main/spec/README.md
 //
-// Copied from the Tezos kit (pq-tezos, src/pqhd.js, pqhd draft v0.1.0, 2026-11-21) for the
-// Starknet signer. Only change: the four subpath imports drop the ".js" suffix, because the
-// versions pinned in signer/package.json (@scure/bip39 1.6.0, @noble/hashes 1.6.1) export the
-// suffix-less subpaths only. Derivation logic is byte-for-byte the same.
+// Started from the Tezos kit (pq-tezos, src/pqhd.js, pqhd draft v0.1.0, 2026-11-21). Changes for
+// the Starknet signer, none of which changes any derived byte:
+//   - the four subpath imports drop the ".js" suffix (the versions pinned in signer/package.json,
+//     @scure/bip39 1.6.0 and @noble/hashes 1.6.1, export the suffix-less subpaths only);
+//   - the hardened path is walked one level at a time, so that a zero BIP-32 child key, which
+//     @scure/bip32 silently replaces by the next index, makes derivation fail (pqhd Step 2), and so that
+//     each intermediate node's private key and chain code are zeroed as soon as its child exists
+//     (pqhd "Implementation hygiene");
+//   - no non-conforming 12-word mode: only 24-word mnemonics are accepted.
 //
 //   seed     = BIP39(mnemonic, passphrase)                       (64 bytes)
 //   k        = BIP32-secp256k1(seed).derive(m/83696968'/505153'/coin'/scheme'/account'/index').privateKey
@@ -30,6 +35,7 @@ export const PQHD_SPEC_VERSION = '0.1.0';
 
 const BIP85_KEY = new TextEncoder().encode('bip-entropy-from-k');
 const MAX_INDEX = 2 ** 31;
+const HARDENED = 2 ** 31;
 
 export class PqhdError extends Error {}
 
@@ -52,17 +58,46 @@ export function pqhdPath({ coinType, scheme, account = 0, index = 0 }) {
 }
 
 /**
- * Validate a mnemonic for pqhd use.
- * The spec requires exactly 24 English words with a valid checksum. With `strict: false`
- * any valid BIP-39 length is accepted; that mode is NOT pqhd-conforming and exists only so
- * users of 12-word Tezos wallets can experiment.
+ * Validate a mnemonic for pqhd use: exactly 24 English words with a valid checksum (pqhd Step 1).
+ * There is deliberately no override: keys from a shorter phrase would not be recoverable by a
+ * conforming wallet.
  */
-export function validatePqhdMnemonic(mnemonic, { strict = true } = {}) {
+export function validatePqhdMnemonic(mnemonic) {
   const words = canonicalMnemonic(mnemonic);
   if (!validateMnemonic(words, wordlist)) throw new PqhdError('invalid BIP-39 mnemonic (English wordlist, checksum)');
   const n = words.split(' ').length;
-  if (strict && n !== 24) throw new PqhdError(`pqhd requires a 24-word mnemonic (got ${n}); pass strict:false to override`);
+  if (n !== 24) throw new PqhdError(`pqhd requires a 24-word mnemonic (got ${n})`);
   return words;
+}
+
+/** Zero an HDKey's private key bytes and chain code (best effort; the bigint copy cannot be wiped). */
+function wipeNode(node) {
+  node.wipePrivateData();
+  if (node.chainCode) node.chainCode.fill(0);
+}
+
+/**
+ * Walk a hardened path level by level. Fails instead of skipping when @scure/bip32 replaces an
+ * invalid child by the next index, and zeroes every node except the leaf once its child exists.
+ */
+function deriveHardened(root, levels) {
+  let node = root;
+  try {
+    for (const level of levels) {
+      const want = level + HARDENED;
+      const child = node.deriveChild(want);
+      if (child.index !== want) {
+        wipeNode(child);
+        throw new PqhdError(`BIP-32 child ${level}' is invalid; pqhd forbids skipping to the next index`);
+      }
+      wipeNode(node);
+      node = child;
+    }
+    return node;
+  } catch (e) {
+    wipeNode(node);
+    throw e;
+  }
 }
 
 /**
@@ -77,28 +112,28 @@ export function derivePqhd({
   account = 0,
   index = 0,
   outputBytes,
-  strict = true,
 }) {
   if (!Number.isInteger(outputBytes) || outputBytes <= 0) throw new PqhdError('outputBytes required');
-  const words = validatePqhdMnemonic(mnemonic, { strict });
+  const words = validatePqhdMnemonic(mnemonic);
   const path = pqhdPath({ coinType, scheme, account, index });
   // @scure/bip39 applies NFKD to the passphrase and uses salt "mnemonic" || passphrase (BIP-39).
   const seed = mnemonicToSeedSync(words, passphrase);
+  // An invalid master key makes HDKey.fromMasterSeed throw (pqhd Step 2: derivation fails).
   const root = HDKey.fromMasterSeed(seed);
-  // @scure/bip32 throws on an invalid child key instead of skipping the index, as pqhd requires.
-  const node = root.derive(path);
-  const k = node.privateKey;
-  if (!k || k.length !== 32) throw new PqhdError('BIP-32 derivation produced no private key');
+  // Not root.derive(path): @scure/bip32 1.7.0 deriveChild throws when IL >= n, but when the child
+  // key is zero it returns the child at index + 1 (the BIP-32 suggestion pqhd forbids), so
+  // deriveHardened checks each child's index.
+  const node = deriveHardened(root, [PQHD_PURPOSE, PQHD_APPLICATION, coinType, scheme, account, index]);
+  const k = Uint8Array.from(node.privateKey ?? []);
+  wipeNode(node);
+  if (k.length !== 32) throw new PqhdError('BIP-32 derivation produced no private key');
   const entropy = hmac(sha512, BIP85_KEY, k);
   const output = shake256(entropy, { dkLen: outputBytes });
-  // Best-effort wipe of intermediates we no longer need (JS cannot guarantee erasure).
-  root.wipePrivateData();
-  node.wipePrivateData();
-  return { path, seed, k: Uint8Array.from(k), entropy, output };
+  return { path, seed, k, entropy, output };
 }
 
 /** ML-DSA-44 seed (xi, 32 bytes) for Tezos tz5 accounts: coin 1729, scheme 200. */
-export function deriveTz5Seed({ mnemonic, passphrase = '', account = 0, index = 0, strict = true }) {
+export function deriveTz5Seed({ mnemonic, passphrase = '', account = 0, index = 0 }) {
   return derivePqhd({
     mnemonic,
     passphrase,
@@ -107,6 +142,5 @@ export function deriveTz5Seed({ mnemonic, passphrase = '', account = 0, index = 
     account,
     index,
     outputBytes: ML_DSA_44_OUTPUT_BYTES,
-    strict,
   });
 }

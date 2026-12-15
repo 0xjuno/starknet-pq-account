@@ -14,8 +14,10 @@
 // braavos) for it exactly as before.
 //
 // CLI (prints the path, SHA-256 of the 897-byte public key and the felt count; the secret key only
-// with --secret):
-//   node pqhd_falcon.mjs --mnemonic "<24 words>" [--passphrase ""] [--account 0] [--index 0] [--secret]
+// with --secret). The words are read from standard input, line 1, and an optional passphrase from
+// line 2, so they do not land in shell history or the process list:
+//   node pqhd_falcon.mjs [--account 0] [--index 0] [--secret] < phrase.txt
+// --mnemonic and --passphrase still work for the public test phrase, with a warning on stderr.
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
@@ -46,7 +48,7 @@ export function falconPath({ account = 0, index = 0 } = {}) {
 }
 
 /** pqhd output (48 bytes) that seeds Falcon-512 key generation. Every returned buffer is secret. */
-export function deriveFalconSeed({ mnemonic, passphrase = "", account = 0, index = 0, strict = true }) {
+export function deriveFalconSeed({ mnemonic, passphrase = "", account = 0, index = 0 }) {
   return derivePqhd({
     mnemonic,
     passphrase,
@@ -55,7 +57,6 @@ export function deriveFalconSeed({ mnemonic, passphrase = "", account = 0, index
     account,
     index,
     outputBytes: FALCON_512_SEED_BYTES,
-    strict,
   });
 }
 
@@ -65,10 +66,15 @@ export function deriveFalconSeed({ mnemonic, passphrase = "", account = 0, index
  */
 export function deriveFalconKeys(opts) {
   const d = deriveFalconSeed(opts);
-  const { publicKey, secretKey } = falcon512.keygen(d.output);
-  // Best-effort wipe of the derivation intermediates (JS cannot guarantee erasure).
-  for (const b of [d.seed, d.k, d.entropy, d.output]) b.fill(0);
-  return { path: d.path, publicKey, secretKey, felts: publicKeyFelts(publicKey, ntt) };
+  try {
+    const { publicKey, secretKey } = falcon512.keygen(d.output);
+    return { path: d.path, publicKey, secretKey, felts: publicKeyFelts(publicKey, ntt) };
+  } finally {
+    // Best-effort wipe of the derivation intermediates, also when keygen throws. JS cannot
+    // guarantee erasure: @noble/post-quantum keygen keeps its SHAKE256 state, bigint and float
+    // copies until garbage collection (see the SNIP, "Security Considerations").
+    for (const b of [d.seed, d.k, d.entropy, d.output]) b.fill(0);
+  }
 }
 
 /** Hex SHA-256 of the 897-byte public key, the identifier used in the test vectors. */
@@ -76,29 +82,45 @@ export function publicKeySha256(publicKey) {
   return bytesToHex(sha256(publicKey));
 }
 
+function readStdinLines() {
+  if (process.stdin.isTTY) process.stderr.write("mnemonic (24 words), then an optional passphrase line, then end of input:\n");
+  return readFileSync(0, "utf8").split(/\r?\n/);
+}
+
 function main() {
   const { values } = parseArgs({
     options: {
       mnemonic: { type: "string" },
-      passphrase: { type: "string", default: "" },
+      passphrase: { type: "string" },
       account: { type: "string", default: "0" },
       index: { type: "string", default: "0" },
       secret: { type: "boolean", default: false },
-      "allow-short": { type: "boolean", default: false },
     },
   });
-  if (!values.mnemonic) {
-    console.error('usage: node pqhd_falcon.mjs --mnemonic "<24 words>" [--passphrase ""] [--account 0] [--index 0] [--secret]');
+  let mnemonic = values.mnemonic;
+  let passphrase = values.passphrase ?? "";
+  if (mnemonic !== undefined || values.passphrase !== undefined) {
+    console.error(
+      "warning: --mnemonic and --passphrase put secrets in shell history and the process list; " +
+        "use them only with the public test phrase and pipe real words on standard input",
+    );
+  }
+  if (mnemonic === undefined) {
+    const lines = readStdinLines();
+    mnemonic = lines[0] ?? "";
+    if (values.passphrase === undefined) passphrase = lines[1] ?? "";
+  }
+  if (!mnemonic.trim()) {
+    console.error("usage: node pqhd_falcon.mjs [--account 0] [--index 0] [--secret] < phrase.txt  (line 1 words, line 2 optional passphrase)");
     process.exit(2);
   }
   let keys;
   try {
     keys = deriveFalconKeys({
-      mnemonic: values.mnemonic,
-      passphrase: values.passphrase,
+      mnemonic,
+      passphrase,
       account: Number(values.account),
       index: Number(values.index),
-      strict: !values["allow-short"],
     });
   } catch (e) {
     if (e instanceof PqhdError) {
@@ -112,6 +134,7 @@ function main() {
   console.log(`public key sha256  ${publicKeySha256(keys.publicKey)}`);
   console.log(`public key felts   ${keys.felts.length}`);
   if (values.secret) {
+    console.error("warning: --secret prints the Falcon secret key in plain text; terminal scrollback and logs keep it");
     console.log(`public key         ${bytesToHex(keys.publicKey)}`);
     console.log(`secret key         ${bytesToHex(keys.secretKey)}`);
   }
