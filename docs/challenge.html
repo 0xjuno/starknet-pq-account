@@ -19,7 +19,9 @@
   * { box-sizing:border-box; }
   [hidden] { display:none !important; }
   html { -webkit-text-size-adjust:100%; }
-  body { margin:0; background:var(--canvas); color:var(--ink); font:17px/1.6 "Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif; font-variant-numeric:tabular-nums; }
+  /* Ligatures off: Pretendard otherwise draws the x in "0x5f..." as a multiplication sign (turning off
+     "calt" alone does not stop it; font-variant-ligatures:none does, checked in headless Edge). */
+  body { margin:0; background:var(--canvas); color:var(--ink); font:17px/1.6 "Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif; font-variant-numeric:tabular-nums; font-variant-ligatures:none; }
   a { color:var(--blue-ink); text-decoration:none; }
   a:hover { text-decoration:underline; }
   p { margin:0; }
@@ -29,18 +31,16 @@
   .brand:hover { text-decoration:none; }
   .brand svg { width:24px; height:24px; display:block; }
   .top nav { margin-left:auto; display:flex; align-items:center; gap:16px; }
-  .pill { color:var(--mute); font-size:13px; white-space:nowrap; }
-  .pill.warn { color:var(--warn); }
   .top nav a { color:var(--ink); font-size:15px; }
+  .nb { white-space:nowrap; }
   .wrap { max-width:680px; margin:0 auto; padding:40px 20px 96px; }
   .hero { padding:0; }
-  .eyebrow { margin:0 0 8px; color:var(--mute); font-size:13px; }
   h1 { margin:0; font-size:28px; line-height:1.35; letter-spacing:-0.01em; font-weight:700; }
   h1 em { font-style:normal; }
   .lead { margin:16px 0 0; font-size:17px; line-height:1.6; color:var(--body); }
-  .lead + .lead { margin-top:8px; font-size:15px; color:var(--sub); }
-  .safety { margin-top:16px; color:var(--warn); font-size:15px; font-weight:700; line-height:1.6; }
-  .label { margin:40px 0 0; padding-bottom:12px; color:var(--mute); font-size:13px; }
+  .lead + .lead { margin-top:8px; }
+  .safety { margin-top:20px; padding:12px 14px; border-radius:10px; background:var(--well); color:var(--ink); font-size:15px; line-height:1.6; }
+  .label { margin:40px 0 0; padding-bottom:12px; color:var(--body); font-size:17px; }
   .card { padding:24px 0; border-top:1px solid var(--line); }
   .card.locked h2, .card.locked .desc, .card.locked .log { color:var(--sub); }
   .card.done .num { color:var(--green-ink); }
@@ -59,7 +59,7 @@
   button.weak:hover:not(:disabled), .btn.weak:hover { background:var(--line); color:var(--ink); }
   button.plain { background:var(--ink); color:#fff; }
   button.plain:hover:not(:disabled) { background:#000; }
-  button:disabled { background:#f7f8fa !important; color:var(--sub) !important; cursor:not-allowed; }
+  button:disabled { background:var(--canvas) !important; color:var(--mute) !important; box-shadow:inset 0 0 0 1px var(--line); cursor:not-allowed; }
   .words { margin-top:16px; display:grid; grid-template-columns:repeat(4,1fr); gap:4px 12px; padding:14px 16px; border-radius:10px; background:var(--well); counter-reset:w; }
   .words span { font-size:15px; line-height:1.7; color:var(--ink); }
   .words span::before { counter-increment:w; content:counter(w); display:inline-block; width:2.2em; color:var(--mute); font-size:13px; }
@@ -76,14 +76,16 @@
   textarea, input[type=text] { width:100%; font:inherit; font-size:15px; line-height:1.6; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--canvas); color:var(--ink); outline:none; }
   textarea:focus, input[type=text]:focus { border-color:var(--blue); }
   .own textarea { margin-top:12px; }
-  .log { margin-top:14px; padding:12px 14px; border-radius:10px; background:var(--well); color:var(--sub); font-size:15px; line-height:1.6; white-space:pre-wrap; word-break:break-word; min-height:46px; }
+  .log { margin-top:14px; color:var(--mute); font-size:15px; line-height:1.6; white-space:pre-wrap; word-break:break-word; }
+  .log.ok, .log.bad { padding:12px 14px; border-radius:10px; }
   .log.ok { background:var(--green-soft); color:var(--green-ink); }
   .log.bad { background:var(--red-soft); color:var(--red-ink); }
-  .log a { color:inherit; text-decoration:underline; }
+  .log a { color:var(--blue-ink); }
   .win { padding:24px 0; border-top:1px solid var(--line); }
   .win h2 { color:var(--green-ink); font-size:20px; }
   .win p { color:var(--body); font-size:15px; margin-top:8px; }
-  .win .addr { font-size:15px; color:var(--ink); word-break:break-all; }
+  .win .addr { margin-top:16px; padding-top:10px; border-top:1px solid var(--line); font-size:15px; color:var(--ink); word-break:break-all; }
+  .win .addr::before { content:"Address"; display:block; color:var(--mute); font-size:13px; line-height:1.7; }
   .win input[type=text] { margin-top:14px; }
   .list { padding:24px 0 0; border-top:1px solid var(--line); }
   .list h3 { margin:0 0 4px; font-size:17px; font-weight:700; }
@@ -94,7 +96,6 @@
   @media (max-width:680px) {
     .top-in { padding:12px 16px; gap:12px; }
     .top nav { gap:12px; }
-    .top .pill.hide-s { display:none; }
     .wrap { padding:28px 16px 72px; }
     h1 { font-size:24px; }
     .lead { font-size:16px; }
@@ -112,8 +113,6 @@
     starknet-pq-account
   </a>
   <nav>
-    <span class="pill hide-s">Sepolia</span>
-    <span class="pill warn hide-s">Not audited</span>
     <a class="soft" href="./">Demo</a>
     <a href="https://github.com/0xjuno/starknet-pq-account" target="_blank" rel="noopener">GitHub</a>
   </nav>
@@ -121,11 +120,10 @@
 
 <main class="wrap">
   <div class="hero">
-  <p class="eyebrow">Testnet challenge</p>
   <h1>Migrate <em>your own</em> account</h1>
   <p class="lead">Keep your address. Add quantum-resistant signatures.</p>
-  <p class="lead">Make a fresh Sepolia account. Move it in place to ECDSA + Falcon-512. Prove it on-chain. It takes about five minutes.</p>
-  <p class="lead">ECDSA is the signature accounts use today. Falcon-512 is a post-quantum signature.</p>
+  <p class="lead">Make a fresh Sepolia account. Move it in place to <span class="nb">ECDSA + Falcon-512</span>. Prove it <span class="nb">on-chain</span>. It takes about five minutes.</p>
+  <p class="lead">ECDSA is the signature accounts use today. <span class="nb">Falcon-512</span> is a post-quantum signature.</p>
   <p class="safety">Testnet only. Not audited. This page makes new testnet words for you. Never paste a real wallet's words here or anywhere.</p>
   </div>
 
@@ -174,7 +172,7 @@
 
   <section class="card locked" id="s4">
     <div class="card-h"><span class="num">4</span><h2>Migrate it in place</h2></div>
-    <p class="desc">One transaction swaps the account code and registers your Falcon-512 key. The address and the balance stay the same.</p>
+    <p class="desc">One transaction swaps the account code and registers your <span class="nb">Falcon-512</span> key. The address and the balance stay the same.</p>
     <div class="actions"><button id="migrate" disabled>Migrate my account</button></div>
     <div id="migrate-log" class="log">Waiting for step 3.</div>
   </section>
@@ -191,7 +189,7 @@
 
   <section class="win" id="s6" hidden>
     <h2>You migrated account <span id="win-short"></span></h2>
-    <p>Same address, now with ECDSA + Falcon-512. <a id="win-voyager" href="#" target="_blank" rel="noopener">See it on Voyager</a></p>
+    <p>Same address, now with <span class="nb">ECDSA + Falcon-512</span>. <a id="win-voyager" href="#" target="_blank" rel="noopener">See it on Voyager</a></p>
     <p class="addr" id="win-addr"></p>
     <input type="text" id="who" maxlength="40" placeholder="Your name or X handle (optional)" autocomplete="off">
     <div class="actions">
@@ -208,7 +206,7 @@
     <ol id="list"><li>Loading...</li></ol>
   </section>
 
-  <footer>MIT license. Built on OpenZeppelin cairo-pq-verifiers. The Provably Fast small verifier integration is by Ryan Williams. Carlos (Zealynx) reviewed the migratable account. Testnet only, not audited. <a href="./">Back to the demo</a></footer>
+  <footer>MIT license. Built on OpenZeppelin cairo-pq-verifiers. The Provably Fast small verifier integration is by <span class="nb">Ryan Williams</span>. <span class="nb">Carlos (Zealynx)</span> reviewed the migratable account. Testnet only, not audited. <a href="./">Back to the demo</a></footer>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/starknet@10.8.0/dist/index.global.min.js"></script>
