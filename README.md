@@ -46,6 +46,10 @@ node scripts/release_manifest.mjs --chain   # all pinned classes are declared on
 node signer/backup_fixtures_check.mjs       # the public demo words give the keys stored on the account
 ```
 
+**Migrate your own account:** [the challenge page](https://0xjuno.github.io/starknet-pq-account/challenge.html)
+makes a fresh Sepolia account in your tab, and you move it in place yourself. See
+[Migrate your own account](#migrate-your-own-account-challenge).
+
 ![Demo: restore both keys from the public demo words, send a hybrid-signed transfer, ECDSA-only rejected, lock the keys with a passkey](docs/media/demo.gif)
 
 ## Why
@@ -297,6 +301,43 @@ Account: [`0x343e3df5…c0db`](https://sepolia.voyager.online/contract/0x343e3df
 uses the small verifier; the page shows the verifier under "Verifier". The page built before that
 switch still works, since signing does not depend on the verifier. `node signer/backup_fixtures_check.mjs`
 checks, read-only, that these words still give the keys stored on the account.
+
+### Migrate your own account (challenge)
+
+[`docs/challenge.html`](docs/challenge.html), built from `signer/challenge.template.html`. Sepolia
+only. The page never asks for a wallet or for existing words: it makes 24 new words in the tab,
+shows them once, and saves them nowhere.
+
+1. Make a new testnet account (24 words, both keys, the OpenZeppelin account address).
+2. Get Sepolia STRK from [faucet.starknet.io](https://faucet.starknet.io); the page polls the
+   balance and opens the next step.
+3. Deploy the plain OpenZeppelin account (ECDSA only).
+4. Migrate it in place: `upgrade(HybridMigratableAccount)` + `migrate(keys, verifier, proof)` in
+   one transaction, to the Provably Fast small verifier the demo account runs.
+5. Send 0.01 STRK with both signatures, then try ECDSA only; `__validate__` refuses it.
+6. Share on X, or open a prefilled GitHub issue to be added to
+   [`docs/migrated.json`](docs/migrated.json) (address, migration transaction, time and order of
+   migration). The page checks each listed address with `is_falcon_registered` on Sepolia.
+   Maintainers add entries with `node signer/migrated_add.mjs --issue <number>`, which checks the
+   account and finds its migration transaction on Sepolia.
+
+Checked with ten full runs of a local copy in headless Edge, three on 2026-11-19, one on
+2026-11-21 and six on 2026-12-15 (the faucet step was played by the deployer sending 6 to 8 STRK).
+The latest run, 2026-12-15:
+
+| Step | Transaction | Time | Fee |
+| --- | --- | ---: | ---: |
+| Deploy | [0x4e737a17...4362](https://sepolia.voyager.online/tx/0x4e737a17af85f1183a863d4a8eecf080a14dffaccfa220acbae79d194724362) | 13.4 s | 0.045 STRK |
+| Migrate in place (83.1M L2 gas) | [0x70e081ab...2cb5](https://sepolia.voyager.online/tx/0x70e081ab866dcdd7dcb1661d0c1f7c0143b10724175e0ab9212156021f42cb5) | 9.7 s | 1.655 STRK |
+| Hybrid transfer | [0x121a67b6...039c](https://sepolia.voyager.online/tx/0x121a67b6a13c3bd48b502419f145b50664a9092d39e7b5502ecfb349133039c) | 9.8 s | 0.558 STRK |
+| ECDSA-only transfer | refused in `__validate__`, not on-chain | 5.2 s | none |
+
+Across the ten runs the migration used 82.7M to 83.1M L2 gas, a run took 40 to 73 s, and fees
+came to 2.26 to 3.46 test STRK as the L2 gas price moved between 0.020 and 0.030 STRK per
+million gas. The page works out how much to have on hand from the current gas price (5 to 7 STRK in
+these runs) because Starknet checks each transaction's maximum fee against the balance. Key
+derivation and signing are the demo page's code; the challenge adds `deployAccount` and the
+migration call.
 
 ## Limits
 

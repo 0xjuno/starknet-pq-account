@@ -127,7 +127,9 @@
     .top-in { padding:12px 16px; }
     .top .pill.hide-s { display:none; }
     .top-in { flex-wrap:wrap; row-gap:10px; }
-    .brand { white-space:nowrap; }
+    .brand { white-space:nowrap; font-size:15px; }
+    .top nav { gap:6px; }
+    .top nav a { padding:6px 11px; font-size:13px; }
     .menu { order:3; flex-basis:100%; margin-left:0; }
     .menu a { flex:1; text-align:center; }
     .wrap { padding:32px 12px 72px; }
@@ -162,8 +164,9 @@
     <a href="#falcon-only" data-show="falcon-only" role="tab">Post-quantum only</a>
   </div>
   <nav>
-    <span class="pill">Sepolia</span>
+    <span class="pill hide-s">Sepolia</span>
     <span class="pill warn hide-s">Not audited</span>
+    <a href="challenge.html">Challenge</a>
     <a href="https://github.com/0xjuno/starknet-pq-account" target="_blank" rel="noopener">GitHub</a>
   </nav>
 </div></header>
@@ -174,6 +177,7 @@
   <h1>Add a <em>post-quantum key</em> to the Starknet account you already have</h1>
   <p class="lead">One transaction upgrades an existing account in place. The address and the funds stay the same. From then on, every transaction needs an ECDSA signature and a Falcon-512 signature.</p>
   <p class="lead">The account below started as a plain OpenZeppelin account on Sepolia. Keys are derived in this tab and never leave it.</p>
+  <p class="lead"><a href="challenge.html"><b>Try the challenge:</b> make your own testnet account and migrate it yourself.</a></p>
 
   <div class="stats">
     <div class="stat"><b>11</b><span>wallet classes moved in place on Sepolia, from Argent to Braavos</span></div>
