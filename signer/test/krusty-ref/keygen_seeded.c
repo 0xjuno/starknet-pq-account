@@ -7,7 +7,8 @@
  * c-fn-dsa's own inverse NTT and prints it as a round-3 Falcon public key (0x09 || 512 x 14 bits,
  * most significant bit first, 897 bytes, hex), the input falcon_adapter.mjs expects.
  * Used to reproduce the Krusty KMS Falcon-512 derivation, whose key generation is the Rust crate
- * fn-dsa-kgen 0.4.0 by the same author, with an independent code base.
+ * fn-dsa-kgen 0.4.0. c-fn-dsa is the same author's C version of that crate (its README says it
+ * reproduces the same test vectors), so this step cross-checks two code bases by one author.
  */
 #include <stdio.h>
 #include <string.h>

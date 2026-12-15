@@ -7,7 +7,7 @@
     "K = SLIP-0021 m/\"Starknet post-quantum account\"/\"Falcon-512\"/u32be(account) of S",
     "keygen_seed = HMAC-SHA512(K, \"Falcon-512 keygen\")[0..32]",
     "fn_dsa_seed = SHAKE256(\"Falcon-512 keygen randomness\" || keygen_seed)[0..32]",
-    "(sk, vk) = FN-DSA-512 keygen from fn_dsa_seed (fn-dsa-kgen 0.4.0; reproduced with c-fn-dsa 1b85888 fndsa_keygen_seeded)",
+    "(sk, vk) = FN-DSA-512 keygen from fn_dsa_seed (fn-dsa-kgen 0.4.0; reproduced with c-fn-dsa 1b858880 fndsa_keygen_seeded)",
     "public_key_felts = pack(NTT(h)), 29 felts; falcon_public_key_sha256 = SHA-256 of h as a round-3 Falcon public key (0x09 || 512 x 14 bits, 897 bytes)"
   ],
   "reproduced_with": "c-fn-dsa 1b858880dcac091b5e5f84f0e4d8617c35ba1392 + @scure/bip39 1.6.0 + @noble/hashes 1.6.1 + falcon_adapter.mjs",

@@ -1,7 +1,7 @@
 ---
 snip: $SNIP_ID
 title: Falcon-512 keys from a BIP-39 mnemonic
-description: One way to derive the Falcon-512 key of a post-quantum Starknet account from a BIP-39 mnemonic, so every wallet restores the same key.
+description: Deriving the Falcon-512 key of a post-quantum Starknet account from BIP-39 words, so that wallets restore the same key.
 author: Juno (@0xjuno)
 discussions-to:
 status: Draft
@@ -23,8 +23,8 @@ created: 2026-11-22
 
 Wallets that hold a user's BIP-39 words should derive a post-quantum account's Falcon-512 key from
 those words in the same way, so that any wallet given the same words derives the same key. One
-way is already in use; this draft writes it down with independently reproduced test vectors, sets
-out a second way aligned with the cross-chain pqhd registry, and asks Starknet to pick one.
+way is already in use; this draft writes it down with reproduced test vectors, sets out a second
+way built on the cross-chain pqhd draft, and asks Starknet to pick one.
 
 ## Abstract
 
@@ -42,9 +42,13 @@ fn_dsa_seed = SHAKE256("Falcon-512 keygen randomness" || keygen_seed)[0..32]    
 (sk, vk)    = FN-DSA-512 key generation from fn_dsa_seed (fn-dsa-kgen 0.4.0)
 ```
 
-This draft documents that derivation as profile A. Its test vectors were reproduced with code that
-shares nothing with Krusty KMS (this repository's SLIP-0021 and HMAC code, Thomas Pornin's c-fn-dsa
-for key generation, this repository's felt encoding): 11 of 11 public test cases give the same 29
+This draft documents that derivation, the work of the Krusty KMS authors, as profile A. Krusty KMS
+also derives SLH-DSA keys (scheme id 1, the Bramble default) under the same tree; this draft covers
+Falcon-512 only. The profile A vectors were reproduced outside Krusty KMS: the seed steps (BIP-39,
+SLIP-0021, HMAC, SHAKE256) and the felt encoding are written separately in JavaScript, and key
+generation uses c-fn-dsa, Thomas Pornin's C version of the Rust crate fn-dsa-kgen that Krusty KMS
+uses. Seeded FN-DSA key generation is defined only by that code (see Security Considerations), so
+this step cross-checks two code bases by one author. 11 of 11 public test cases give the same 29
 public key felts as the Krusty KMS 4.1.0 wasm package, including the two Falcon-512 cases of Krusty
 KMS's own fixture (`crates/kms/tests/fixtures/pq_account_vectors.json`).
 
@@ -87,6 +91,49 @@ draft (STRK20 viewing key derivation, open pull request #177 by adrienlacombe), 
 the same kind of agreement for viewing keys. Profile A is documented in Krusty KMS source code, not
 as a standard.
 
+## Rationale
+
+### Why one profile
+
+Two profiles in use means two sets of wallets that cannot restore each other's post-quantum
+accounts. The SNIP exists to pick one; which one is the question for discussion.
+
+### Facts that bear on the choice
+
+- In use. Profile A ships in Krusty KMS 4.1.0 and Bramble v0.10.13 (the post-quantum account
+  feature is behind a flag that is off by default, Bramble pull request #1143). Profile B has no
+  wallet implementation; it exists in this repository as a draft.
+- Tree. Profile A uses SLIP-0021, whose master key `HMAC-SHA512("Symmetric key seed", S)` is
+  separate from BIP-32's `"Bitcoin seed"`; its path has no elliptic-curve nodes. Profile B uses the
+  secp256k1 BIP-32 tree under BIP-85; pqhd forbids exporting extended public or private keys for
+  any node on its paths, because an extended public key on the path would let a quantum attacker
+  recover the scalar below it.
+- Scheme numbering. Profile A labels the scheme by name in the path, and its scheme ids (1, 2) are
+  the ids its account stores. Profile B takes the scheme number from the pqhd registry, which other
+  chains use too: Cosmos SDK pull request 26872 (ML-DSA-65 under pqhd, open, last updated
+  2026-12-10) and Celestia ADR-035 (celestia-app pull request 8885, merged 2026-12-08), under
+  which governance does not turn post-quantum accounts on before that pull request is merged and
+  backported.
+- Key generation. Profile A seeds FN-DSA key generation (fn-dsa-kgen 0.4.0) with 32 bytes; profile
+  B seeds the round-3 Falcon key generation with 48 bytes. Both are reproduced by two
+  implementations each (see "Test vectors").
+- Mnemonic length. Profile A accepts 12 and 24 words; profile B requires 24 (pqhd).
+- Key rotation. Profile B has an `index'` level for a new key on the same account; profile A has
+  one key per account number and scheme.
+
+### Profile B details
+
+The pqhd registry assigns index 400 to FN-DSA-512 in family block 4. pqhd indices are append-only,
+so a Starknet-private index in that block would collide with a later registry assignment. pqhd
+notes that FN-DSA key generation "consumes a variable amount of randomness, so its entries may need
+to read the DRNG stream on demand instead of a fixed `L`"; with a fixed 48-byte seed the variable
+part is drawn from the SHAKE256 stream inside key generation. Algorand's mnemonic-to-Falcon
+derivation (algorandfoundation/falcon-signatures, archived 2026-11-10) also seeds the reference key
+generation with 48 bytes through SHAKE256. Cardano's CIP-105 extended the existing 1852' BIP-32
+tree instead of defining a new purpose, citing hardware wallet implementations; profile B follows
+the same approach under BIP-85, which Krusty KMS also uses for its Bitcoin vault keys
+(`m/83696968'/39'/0'/24'/index'`).
+
 ## Specification
 
 The key words MUST, MUST NOT, SHOULD and MAY are to be interpreted as in RFC 2119. `||` is byte
@@ -100,9 +147,11 @@ proposal ends up selecting; until then both are described.
   single spaces. `S = PBKDF2-HMAC-SHA512(password = canonical mnemonic, salt = "mnemonic" ||
   passphrase, 2048 iterations, 64 bytes)` (BIP-39), with an NFKD-normalised passphrase.
 - On-chain public key. The account stores the Falcon-512 public polynomial `h` as 29 felts: the NTT
-  of `h`, packed 18 coefficients per felt (9 in the low 128 bits, 9 in the high bits) with the last
-  felt holding 8, in the NTT ordering of the Falcon reference implementation (`publicKeyFelts` in
-  `signer/falcon_adapter.mjs`). Krusty KMS produces the same layout: in the comparison below, the
+  of `h` (512 values in `[0, q)`, `q = 12289`, in the NTT ordering of the Falcon reference
+  implementation), packed 18 values per felt. Each felt is `L + H * 2^128`, where `L` and `H` each
+  hold 9 consecutive values in base `q` with the first value least significant
+  (`L = v[0] + v[1]*q + ... + v[8]*q^8`, which stays below `2^128`); the last felt holds the
+  remaining 8 values in `L` and `H = 0` (`pack` and `publicKeyFelts` in `signer/falcon_adapter.mjs`). Krusty KMS produces the same layout: in the comparison below, the
   felts this repository computes from `h` equal the felts Krusty KMS returns in 11 of 11 cases.
   A wallet restoring from the mnemonic SHOULD compare the derived felts with the key the account
   stores before it signs anything.
@@ -174,53 +223,13 @@ length and fn-dsa-kgen version (main at 0c06eee, 2026-12-15; v4.2.0 does not tou
 Registry status. As of 2026-12-15 the pqhd registry (registry/registry.json, version 0.1.0, last
 changed 2026-10-12) lists index 400 as `FN-DSA-512`, status `reserved`, "Reserved pending a final
 FIPS 206; output_bytes and inputs are not yet defined", and the pqhd specification says reserved
-entries "MUST NOT be derived". The pqhd Python reference refuses scheme 400 for that reason. No pull
+entries "MUST NOT be derived". The pqhd Python reference refuses scheme 400 for that reason; the
+profile B vectors were checked with its lower-level step functions, below that check. No pull
 request is open on the registry repository; the one open issue (#7, 2026-12-04) reports another
 implementation of the v0.1.0 vectors and proposes a further hash-based scheme. Profile B is
 therefore not a conforming pqhd derivation yet; it uses the reserved index with a provisional
 `L = 48`. If the registry activates index 400 with another layout, keys under profile B change and
 accounts move to the new key by rotation.
-
-## Rationale
-
-### Why one profile
-
-Two profiles in use means two sets of wallets that cannot restore each other's post-quantum
-accounts. The SNIP exists to pick one; which one is the question for discussion.
-
-### Facts that bear on the choice
-
-- In use. Profile A ships in Krusty KMS 4.1.0 and Bramble v0.10.13 (the post-quantum account
-  feature is behind a flag that is off by default, Bramble pull request #1143). Profile B has no
-  wallet implementation; it exists in this repository as a draft.
-- Tree. Profile A uses SLIP-0021, whose master key `HMAC-SHA512("Symmetric key seed", S)` is
-  separate from BIP-32's `"Bitcoin seed"`; its path has no elliptic-curve nodes. Profile B uses the
-  secp256k1 BIP-32 tree under BIP-85; pqhd forbids exporting extended public or private keys for
-  any node on its paths, because an extended public key on the path would let a quantum attacker
-  recover the scalar below it.
-- Scheme numbering. Profile A labels the scheme by name in the path, and its scheme ids (1, 2) are
-  the ids its account stores. Profile B takes the scheme number from the pqhd registry, which other
-  chains use too (Cosmos SDK pull request 26872, open, last updated 2026-12-10; a Tezos tz5 draft by
-  this author).
-- Key generation. Profile A seeds FN-DSA key generation (fn-dsa-kgen 0.4.0) with 32 bytes; profile
-  B seeds the round-3 Falcon key generation with 48 bytes. Both are reproduced by two
-  implementations each (see "Test vectors").
-- Mnemonic length. Profile A accepts 12 and 24 words; profile B requires 24 (pqhd).
-- Key rotation. Profile B has an `index'` level for a new key on the same account; profile A has
-  one key per account number and scheme.
-
-### Profile B details
-
-The pqhd registry assigns index 400 to FN-DSA-512 in family block 4. pqhd indices are append-only,
-so a Starknet-private index in that block would collide with a later registry assignment. pqhd
-notes that FN-DSA key generation "consumes a variable amount of randomness, so its entries may need
-to read the DRNG stream on demand instead of a fixed `L`"; with a fixed 48-byte seed the variable
-part is drawn from the SHAKE256 stream inside key generation. Algorand's mnemonic-to-Falcon
-derivation (algorandfoundation/falcon-signatures, archived 2026-11-10) also seeds the reference key
-generation with 48 bytes through SHAKE256. Cardano's CIP-105 extended the existing 1852' BIP-32
-tree instead of defining a new purpose, citing hardware wallet implementations; profile B follows
-the same approach under BIP-85, which Krusty KMS also uses for its Bitcoin vault keys
-(`m/83696968'/39'/0'/24'/index'`).
 
 ## Backwards Compatibility
 
@@ -241,21 +250,29 @@ This repository adds, under `signer/test/krusty-ref/`, an independent reproducti
 - `krusty_derive.mjs`: steps 1 to 4 of profile A with @scure/bip39 and @noble/hashes, checked
   against the four example keys of SLIP-0021 itself.
 - `keygen_seeded.c` and `build.sh`: step 5 with c-fn-dsa (github.com/pornin/c-fn-dsa, commit
-  1b858880), a C implementation independent of the Rust crate Krusty KMS uses, returning `h` as a
-  round-3 Falcon public key.
+  1b858880), the same author's C version of the Rust crate Krusty KMS uses, returning `h` as a
+  round-3 Falcon public key. It calls c-fn-dsa internals (`inner.h`), so a later c-fn-dsa commit
+  may need changes.
 - `compare.mjs`: encodes `h` with `falcon_adapter.mjs` and compares the felts with
   `pqPublicKey(mnemonic, 2, i, passphrase)` of @starknetfoundation/krusty-kms-wasm 4.1.0.
 - `../krusty_falcon.test.mjs` (in `npm run test:pqhd` and CI): recomputes the seeds of every
   vector and the SLIP-0021 example keys, offline.
 
-Reproduction commands, from `signer/` (a C compiler, c-fn-dsa and the wasm package are needed):
+Reproduction commands, from `signer/` (Node.js, gcc, git and npm are needed):
 
 ```text
+npm install --no-package-lock
+git clone https://github.com/pornin/c-fn-dsa /tmp/c-fn-dsa
+git -C /tmp/c-fn-dsa checkout 1b858880dcac091b5e5f84f0e4d8617c35ba1392
+npm pack @starknetfoundation/krusty-kms-wasm@4.1.0 --pack-destination /tmp
+tar -xzf /tmp/starknetfoundation-krusty-kms-wasm-4.1.0.tgz -C /tmp
 node test/krusty-ref/compare.mjs --seeds > seeds.txt
-CFNDSA_SRC=<c-fn-dsa folder> sh test/krusty-ref/build.sh
+CFNDSA_SRC=/tmp/c-fn-dsa sh test/krusty-ref/build.sh
 ./keygen_seeded < seeds.txt > c_out.txt
-node test/krusty-ref/compare.mjs c_out.txt <krusty-kms-wasm 4.1.0 package folder>
+node test/krusty-ref/compare.mjs c_out.txt /tmp/package
 ```
+
+The last command prints one line per case and ends with `11/11 match Krusty KMS wasm 4.1.0`.
 
 Profile B reference implementation (non-normative), under `signer/`: `pqhd.mjs` (pqhd steps for
 any coin type, scheme and `L`; passes the nine pqhd registry vectors for scheme 200), and
@@ -322,7 +339,7 @@ reference C code (step 5, byte-identical keys for the 5 outputs and 100 further 
 - Reserved registry index (profile B). Deriving under a reserved pqhd index is outside pqhd
   conformance (registry rule 3); keys under profile B MUST NOT be presented as pqhd keys.
 - Entropy. A 24-word phrase carries 256 bits, a 12-word phrase 128 bits. Falcon-512 targets NIST
-  security category 1. pqhd requires 24 words so that every key it covers keeps a 256-bit bound.
+  security category 1. pqhd requires 24 words (pqhd Step 1); Krusty KMS accepts both lengths.
 - Passphrase. A wrong passphrase yields valid but different keys with no way to detect the mistake
   except by comparing with the key stored on-chain, which the wallet SHOULD do before signing.
 - Seed reuse. The same mnemonic backs the classical STARK key and, in most wallets, keys on other
@@ -349,15 +366,16 @@ reference C code (step 5, byte-identical keys for the 5 outputs and 100 further 
   vectors reproduced by an independent implementation. Profile B vectors reproduced by the pqhd
   Python reference and the Falcon reference C code. Registry, FIPS 206 and roadmap status
   re-checked.
-- Open question: which profile Starknet takes as the standard, or whether this SNIP should document
-  profile A alone.
+- Open question: which derivation Starknet standardises. If it is the Krusty KMS one, this draft
+  is cut down to profile A.
 
 References: Krusty KMS (github.com/starknet-innovation/krusty-kms, pull request #284, v4.1.0);
 Bramble v0.10.13; SLIP-0021; c-fn-dsa (github.com/pornin/c-fn-dsa) and fn-dsa-kgen 0.4.0; pqhd
 specification and registry (github.com/pqdh/pqhd, v0.1.0); BIP-32, BIP-39, BIP-44, BIP-85; SLIP-44
 row `9004 | STRK | StarkNet`; SNIP-1; community.starknet.io /t/1230 and /t/116448;
 quantum.starkware.co/roadmap; Falcon reference implementation (falcon-sign.info,
-Falcon-impl-20211101); @noble/post-quantum 0.6.1; cosmos/cosmos-sdk pull request 26872; Cardano
+Falcon-impl-20211101); @noble/post-quantum 0.6.1; cosmos/cosmos-sdk pull request 26872;
+celestiaorg/celestia-app pull request 8885 (ADR-035); Cardano
 CIP-105; `contracts/docs/key-backup-v0.md`.
 
 ## Copyright

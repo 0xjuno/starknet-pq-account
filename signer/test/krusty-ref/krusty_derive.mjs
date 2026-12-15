@@ -1,6 +1,7 @@
 // krusty_derive.mjs: the Krusty KMS Falcon-512 seed derivation (BIP-39, SLIP-0021, HMAC-SHA512,
 // SHAKE256 tag), written independently from github.com/starknet-innovation/krusty-kms
-// crates/kms/src/pq_account.rs, pq_account/falcon/keygen.rs and zeroizing_hmac.rs (v4.1.0).
+// crates/kms/src/pq_account.rs, pq_account/falcon/signer.rs and zeroizing_hmac.rs (v4.1.0; the
+// key generation part moved to pq_account/falcon/keygen.rs after v4.1.0, unchanged).
 // Key generation itself is not here: see keygen_seeded.c (c-fn-dsa) and compare.mjs.
 import { mnemonicToSeedSync } from "@scure/bip39";
 import { hmac } from "@noble/hashes/hmac";

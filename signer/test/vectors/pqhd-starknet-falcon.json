@@ -2,7 +2,7 @@
   "profile": "starknet-pqhd-falcon-512-draft",
   "status": "draft, not submitted; testnet only",
   "pqhd_version": "0.1.0",
-  "registry_as_of": "2026-11-22",
+  "registry_as_of": "2026-12-15",
   "coin_type": 9004,
   "scheme": 400,
   "scheme_status": "pqhd registry 0.1.0 lists index 400 (FN-DSA-512) as reserved with output_bytes and inputs undefined; this draft reads 48 bytes and must be re-checked when the entry becomes active",
