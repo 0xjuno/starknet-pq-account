@@ -21,6 +21,7 @@ export const CASES = [
   { mnemonic: ART, passphrase: "", account: 2 ** 31 - 1 },
   { mnemonic: ART, passphrase: "TREZOR", account: 0 },
   { mnemonic: ABOUT, passphrase: "", account: 0 },
+  { mnemonic: ABOUT, passphrase: "TREZOR", account: 1 },
   { mnemonic: "legal winner thank year wave sausage worth useful legal winner thank yellow", passphrase: "TREZOR", account: 0 },
   { mnemonic: "letter advice cage absurd amount doctor acoustic avoid letter advice cage above", passphrase: "TREZOR", account: 0 },
   { mnemonic: "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong", passphrase: "TREZOR", account: 0 },

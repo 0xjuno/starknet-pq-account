@@ -44,8 +44,9 @@ fn_dsa_seed = SHAKE256("Falcon-512 keygen randomness" || keygen_seed)[0..32]    
 
 This draft documents that derivation as profile A. Its test vectors were reproduced with code that
 shares nothing with Krusty KMS (this repository's SLIP-0021 and HMAC code, Thomas Pornin's c-fn-dsa
-for key generation, this repository's felt encoding): 10 of 10 public test cases give the same 29
-public key felts as the Krusty KMS 4.1.0 wasm package.
+for key generation, this repository's felt encoding): 11 of 11 public test cases give the same 29
+public key felts as the Krusty KMS 4.1.0 wasm package, including the two Falcon-512 cases of Krusty
+KMS's own fixture (`crates/kms/tests/fixtures/pq_account_vectors.json`).
 
 Profile B is the derivation this repository drafted on 2026-11-22: pqhd (post-quantum keys from
 BIP-39 mnemonics, draft v0.1.0, github.com/pqdh/pqhd) with the Starknet SLIP-44 coin type and the
@@ -102,7 +103,7 @@ proposal ends up selecting; until then both are described.
   of `h`, packed 18 coefficients per felt (9 in the low 128 bits, 9 in the high bits) with the last
   felt holding 8, in the NTT ordering of the Falcon reference implementation (`publicKeyFelts` in
   `signer/falcon_adapter.mjs`). Krusty KMS produces the same layout: in the comparison below, the
-  felts this repository computes from `h` equal the felts Krusty KMS returns in 10 of 10 cases.
+  felts this repository computes from `h` equal the felts Krusty KMS returns in 11 of 11 cases.
   A wallet restoring from the mnemonic SHOULD compare the derived felts with the key the account
   stores before it signs anything.
 - Classical key. The account's STARK-curve ECDSA key is out of scope and keeps the derivation the
@@ -117,7 +118,9 @@ proposal ends up selecting; until then both are described.
 ### Profile A: Krusty KMS (`starknet-slip21-falcon-512`, in use)
 
 As implemented in Krusty KMS v4.1.0 (`crates/kms/src/pq_account.rs`,
-`pq_account/falcon/keygen.rs`, `zeroizing_hmac.rs`), for account number `i` in `[0, 2^31)`:
+`pq_account/falcon/signer.rs`, `zeroizing_hmac.rs`), for account number `i` in `[0, 2^31)`. After
+v4.1.0 the key generation code moved to `pq_account/falcon/keygen.rs` with the same labels, seed
+length and fn-dsa-kgen version (main at 0c06eee, 2026-12-15; v4.2.0 does not touch these files):
 
 1. Mnemonic. Krusty KMS accepts BIP-39 phrases of 12 and 24 words (both are in the vectors).
 2. SLIP-0021 node. Master `m = HMAC-SHA512(key = "Symmetric key seed", msg = S)`; child
@@ -171,8 +174,9 @@ As implemented in Krusty KMS v4.1.0 (`crates/kms/src/pq_account.rs`,
 Registry status. As of 2026-12-15 the pqhd registry (registry/registry.json, version 0.1.0, last
 changed 2026-10-12) lists index 400 as `FN-DSA-512`, status `reserved`, "Reserved pending a final
 FIPS 206; output_bytes and inputs are not yet defined", and the pqhd specification says reserved
-entries "MUST NOT be derived". The pqhd Python reference refuses scheme 400 for that reason. The one
-open pull request on the registry repository (#7, 2026-12-04) concerns other schemes. Profile B is
+entries "MUST NOT be derived". The pqhd Python reference refuses scheme 400 for that reason. No pull
+request is open on the registry repository; the one open issue (#7, 2026-12-04) reports another
+implementation of the v0.1.0 vectors and proposes a further hash-based scheme. Profile B is
 therefore not a conforming pqhd derivation yet; it uses the reserved index with a provisional
 `L = 48`. If the registry activates index 400 with another layout, keys under profile B change and
 accounts move to the new key by rotation.
@@ -267,7 +271,9 @@ Dependencies: @scure/bip39 1.6.0, @scure/bip32 1.7.0, @noble/hashes 1.6.1,
 Profile A: `signer/test/vectors/krusty-falcon-512.json`. Public BIP-39 test phrases only. Each case
 records the keygen seed, the FN-DSA seed, the SHA-256 of `h` encoded as a round-3 Falcon public key
 (897 bytes) and the 29 felts. Only cases where the independent reproduction and Krusty KMS 4.1.0
-agree are included: 10 of 10 (2026-12-15).
+agree are included: 11 of 11 (2026-12-15). The rows `abandon x11 + about` with account 0 and with
+"TREZOR", account 1 are the two Falcon-512 cases of Krusty KMS's own fixture; their keygen seeds and
+felts equal the fixture's.
 
 | words | mnemonic | passphrase | account | SHA-256 of `h` as a Falcon public key |
 | --- | --- | --- | --- | --- |
@@ -277,6 +283,7 @@ agree are included: 10 of 10 (2026-12-15).
 | 24 | `abandon x23 + art` | "" | 2147483647 | `f3f6651e2bf9a55c4926689ae319f2d547c898deb55222b15ef433227e7613aa` |
 | 24 | `abandon x23 + art` | "TREZOR" | 0 | `03ee07b0c04b2cb055a2379c8a11d2365bf02f36077380641b1280824883a580` |
 | 12 | `abandon x11 + about` | "" | 0 | `6db78203ca8fcdb971de3d70e72e14191edac3439b0dd442d7a26051e92b2902` |
+| 12 | `abandon x11 + about` | "TREZOR" | 1 | `2748b2300c55606fec2083fd163091cf51d526e29606ce8e7dbb9d7f07055044` |
 | 12 | `legal winner ... yellow` | "TREZOR" | 0 | `2db8a1c571dbb4a6ad9cbf2798060e6edb8175750e97774a111bb59c2a6a828e` |
 | 12 | `letter advice ... above` | "TREZOR" | 0 | `7e07d1d630f1adf8f00197edc6ebcb5c844aa48cdd426180485eb35a252938f9` |
 | 12 | `zoo x11 + wrong` | "TREZOR" | 0 | `e1a36d63fb1c90949eb4383880584bd0754f356b35643c770c5e87c752da11de` |
@@ -338,7 +345,7 @@ reference C code (step 5, byte-identical keys for the 5 outputs and 100 further 
 
 - 2026-11-22: draft v0 (profile B only), written in the starknet-pq-account repository, not
   submitted.
-- 2026-12-15: revision. Krusty KMS v4.1.0 derivation documented as profile A, with 10 of 10
+- 2026-12-15: revision. Krusty KMS v4.1.0 derivation documented as profile A, with 11 of 11
   vectors reproduced by an independent implementation. Profile B vectors reproduced by the pqhd
   Python reference and the Falcon reference C code. Registry, FIPS 206 and roadmap status
   re-checked.
