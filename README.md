@@ -321,18 +321,18 @@ shows them once, and saves them nowhere.
    Maintainers add entries with `node signer/migrated_add.mjs --issue <number>`, which checks the
    account and finds its migration transaction on Sepolia.
 
-Checked with five full runs of a local copy in headless Edge, three on 2026-11-19, one on
-2026-11-21 and one on 2026-12-15 (the faucet step was played by the deployer sending 6 to 8 STRK).
+Checked with six full runs of a local copy in headless Edge, three on 2026-11-19, one on
+2026-11-21 and two on 2026-12-15 (the faucet step was played by the deployer sending 6 to 8 STRK).
 The latest run, 2026-12-15:
 
 | Step | Transaction | Time | Fee |
 | --- | --- | ---: | ---: |
-| Deploy | [0x19644d66...29ec](https://sepolia.voyager.online/tx/0x19644d66ea969fb78e5878cb0ffcf003586400d42c844e9b300d94a0e2c29ec) | 7.4 s | 0.047 STRK |
-| Migrate in place (83.1M L2 gas) | [0x42a5fd88...2749](https://sepolia.voyager.online/tx/0x42a5fd88e5bb71662808a350fe902ea449eaa202f960fd397ecc9a1319c2749) | 7.1 s | 1.728 STRK |
-| Hybrid transfer | [0x2c302fb1...73a7](https://sepolia.voyager.online/tx/0x2c302fb1ca946c001bcb73fc38a7eea40f68969d8a919bafa6e8c39816f73a7) | 6.7 s | 0.615 STRK |
-| ECDSA-only transfer | refused in `__validate__`, not on-chain | 1.5 s | none |
+| Deploy | [0x6d8d4768...5426](https://sepolia.voyager.online/tx/0x6d8d4768fb7d9d82cb3955b76bfa2dee2f05a0d12c3d189de3b5c05f5195426) | 8.2 s | 0.048 STRK |
+| Migrate in place (83.1M L2 gas) | [0x552190fb...0902](https://sepolia.voyager.online/tx/0x552190fbb539cc122ac7a6b7641eddf5ea7786f0ae1e003fb431dfd5af20902) | 6.8 s | 1.731 STRK |
+| Hybrid transfer | [0x3698d4f4...3e78](https://sepolia.voyager.online/tx/0x3698d4f418307e276fad48323b1295c6c2f6c070b2b54d1102e638008c73e78) | 6.5 s | 0.616 STRK |
+| ECDSA-only transfer | refused in `__validate__`, not on-chain | 1.2 s | none |
 
-Across the five runs the migration used 82.7M to 83.1M L2 gas, a run took 40 to 45 s, and fees
+Across the six runs the migration used 82.7M to 83.1M L2 gas, a run took 40 to 45 s, and fees
 came to 2.39 to 3.46 test STRK as the L2 gas price moved between 0.021 and 0.030 STRK per
 million gas. The page works out how much to have on hand from the current gas price (5 to 7 STRK in
 these runs) because Starknet checks each transaction's maximum fee against the balance. Key
