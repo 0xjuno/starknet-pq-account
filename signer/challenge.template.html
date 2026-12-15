@@ -34,7 +34,7 @@
   .top nav a { color:var(--ink); font-size:15px; }
   .wrap { max-width:680px; margin:0 auto; padding:40px 20px 96px; }
   .hero { padding:0; }
-  .eyebrow { margin:0 0 8px; color:var(--mute); font-size:15px; }
+  .eyebrow { margin:0 0 8px; color:var(--mute); font-size:13px; }
   h1 { margin:0; font-size:28px; line-height:1.35; letter-spacing:-0.01em; font-weight:700; }
   h1 em { font-style:normal; }
   .lead { margin:16px 0 0; font-size:17px; line-height:1.6; color:var(--body); }
@@ -45,12 +45,13 @@
   .card.locked h2, .card.locked .desc, .card.locked .log { color:var(--sub); }
   .card.done .num { color:var(--green-ink); }
   .card-h { display:flex; align-items:baseline; gap:12px; margin-bottom:8px; }
-  .num { flex:none; color:var(--mute); font-size:13px; font-weight:700; }
+  .num { flex:none; color:var(--ink); font-size:13px; font-weight:700; }
+  .card.locked .num { color:var(--sub); }
   .num::before { content:"Step "; }
   h2 { margin:0; font-size:20px; line-height:1.4; letter-spacing:-0.01em; font-weight:700; }
   .desc { color:var(--body); font-size:15px; line-height:1.65; }
   .desc + .desc { margin-top:6px; }
-  .warn-t { margin-top:10px; color:var(--warn); font-size:13px; }
+  .warn-t { margin-top:10px; color:var(--warn); font-size:15px; }
   .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
   button, .btn { display:inline-block; font:inherit; font-size:15px; font-weight:700; line-height:1.4; padding:12px 18px; border-radius:10px; border:0; background:var(--blue); color:#fff; cursor:pointer; }
   button:hover:not(:disabled), .btn:hover { background:var(--blue-hover); text-decoration:none; color:#fff; }
@@ -58,18 +59,20 @@
   button.weak:hover:not(:disabled), .btn.weak:hover { background:var(--line); color:var(--ink); }
   button.plain { background:var(--ink); color:#fff; }
   button.plain:hover:not(:disabled) { background:#000; }
-  button:disabled { background:var(--well) !important; color:var(--sub) !important; cursor:not-allowed; }
+  button:disabled { background:#f7f8fa !important; color:var(--sub) !important; cursor:not-allowed; }
   .words { margin-top:16px; display:grid; grid-template-columns:repeat(4,1fr); gap:4px 12px; padding:14px 16px; border-radius:10px; background:var(--well); counter-reset:w; }
   .words span { font-size:15px; line-height:1.7; color:var(--ink); }
-  .words span::before { counter-increment:w; content:counter(w) " "; color:var(--mute); font-size:13px; }
+  .words span::before { counter-increment:w; content:counter(w); display:inline-block; width:2.2em; color:var(--mute); font-size:13px; }
   .kv { margin:16px 0 0; }
-  .kv div { display:grid; grid-template-columns:120px minmax(0,1fr); gap:12px; padding:10px 0; border-top:1px solid var(--line); }
+  .kv div { display:grid; grid-template-columns:1fr; gap:2px; padding:10px 0; border-top:1px solid var(--line); }
   .kv dt { color:var(--mute); font-size:13px; line-height:1.7; }
   .kv dd { margin:0; font-size:15px; line-height:1.7; word-break:break-all; }
   .kv dd b { font-weight:700; }
   .ok { color:var(--green-ink); } .bad { color:var(--red-ink); }
-  .own { margin-top:16px; padding:14px 16px; border-radius:10px; background:var(--well); }
-  .own summary { cursor:pointer; color:var(--ink); font-size:15px; font-weight:700; }
+  .own { margin-top:14px; }
+  .own summary { cursor:pointer; list-style:none; color:var(--blue-ink); font-size:15px; }
+  .own summary::-webkit-details-marker { display:none; }
+  .own summary:hover { text-decoration:underline; }
   textarea, input[type=text] { width:100%; font:inherit; font-size:15px; line-height:1.6; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--canvas); color:var(--ink); outline:none; }
   textarea:focus, input[type=text]:focus { border-color:var(--blue); }
   .own textarea { margin-top:12px; }
@@ -98,7 +101,6 @@
     h2 { font-size:18px; }
     .actions button, .actions .btn { flex:1 1 100%; }
     .words { grid-template-columns:repeat(2,1fr); }
-    .kv div { grid-template-columns:1fr; gap:2px; }
     .list li { flex-direction:column; gap:2px; }
   }
 </style>
@@ -194,7 +196,7 @@
     <input type="text" id="who" maxlength="40" placeholder="Your name or X handle (optional)" autocomplete="off">
     <div class="actions">
       <button id="share">Share on X</button>
-      <button id="add-me">Add me to the list</button>
+      <button id="add-me" class="weak">Add me to the list</button>
     </div>
     <p>"Add me" opens a prefilled GitHub issue. You need a GitHub account, and the name you give is public.</p>
     <p>We add checked accounts to the list by hand. Early migrants will be recognized.</p>
