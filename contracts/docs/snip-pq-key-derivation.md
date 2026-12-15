@@ -99,13 +99,18 @@ pqhd reuses the secp256k1 BIP-32 tree every multi-chain wallet has, and BIP-85 t
 into application entropy. A new "Falcon HD" construction with its own HMAC key would be one more
 thing for every wallet to implement and test. Cardano's CIP-105 made the same trade-off on the
 classical side: it added roles under the existing 1852' tree instead of a new purpose, citing
-hardware wallet implementations.
+hardware wallet implementations. On Starknet, the Krusty KMS behind wallet-core and Bramble
+(starknet-innovation) already derives BIP-85 children (`m/83696968'/39'/0'/24'/index'`) for its
+Bitcoin vault keys, so the BIP-85 step exists in at least one Starknet wallet stack today.
 
 ### Why 48 bytes of DRNG output
 
 The Falcon-512 key generation used by this repository and its browser demo,
 `falcon512.keygen(seed)` of @noble/post-quantum 0.6.1, takes exactly 48 bytes of seed and feeds
-them to a SHAKE256 stream that drives the NTRU polynomial sampler. 48 bytes is also the `L` the
+them to a SHAKE256 stream that drives the NTRU polynomial sampler, the same shape as the Falcon
+reference C code (`shake256_init_prng_from_seed`, then `falcon_keygen_make`) and as Algorand's
+mnemonic-to-Falcon derivation (algorandfoundation/falcon-signatures, archived 2026-11-10: HKDF to
+48 bytes, then the reference key generation seeded through SHAKE256). 48 bytes is also the `L` the
 pqhd registry uses for the 128-bit SLH-DSA parameter sets, so the DRNG step is unchanged. The pqhd
 registry has not defined `L` for index 400 (see below); 48 is this draft's provisional value.
 
@@ -279,8 +284,8 @@ public key felts. Summary:
 
 The pqhd layers (steps 1 to 5) are checked against the registry's own vectors; the composed Falcon
 output has so far been produced by this one implementation only. An independent implementation
-(for example the Falcon reference C key generation seeded through its SHAKE256 context, or the
-pqhd Python reference plus a second Falcon key generator) has not yet reproduced these hashes.
+(for example the pqhd Python reference for the 48 bytes, then the Falcon reference C key generation
+seeded through `shake256_init_prng_from_seed`) has not yet reproduced these hashes.
 
 ## Security Considerations
 
@@ -288,10 +293,13 @@ pqhd Python reference plus a second Falcon key generator) has not yet reproduced
   step of key generation. The library this profile pins says so in its source: "all keys are
   implementation-specific", and "we cannot use any key derivation schemes here: same seed will
   return different keys in different implementations" (@noble/post-quantum `falcon.js`, header
-  comment). Whether the Falcon reference C key generation, seeded through its SHAKE256 context
-  with the same 48 bytes, produces the same key has not been verified. Until it is, the key is
-  defined by the pinned library version, and the profile MUST state that version. A change of the
-  key generation procedure is a change of key; accounts handle it by rotation, not by re-deriving.
+  comment). The same library's test suite checks `keygen(seed48)` byte for byte against the
+  Round 3 `falcon512` KAT key pairs, which the reference C code produced from those 48-byte seeds
+  through its SHAKE256 PRNG, so the two agree on the KAT seeds. The vectors of this draft have not
+  been reproduced with the reference C code or any second implementation. Until they are, the key
+  is defined by the pinned library version, and the profile MUST state that version. A change of
+  the key generation procedure is a change of key; accounts handle it by rotation, not by
+  re-deriving.
 - FIPS 206 is not final. NIST's standardization page states that Falcon "will be published in
   FIPS 206 (in development)" (csrc.nist.gov, updated 27 October 2026); no public draft was found on
   csrc.nist.gov as of 2026-11-22. Discussion on the NIST pqc-forum (28 September 2026) describes a
