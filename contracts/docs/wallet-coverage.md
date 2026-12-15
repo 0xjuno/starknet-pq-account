@@ -15,10 +15,11 @@ accounts, and the share of recent senders on a migratable class.
 key, no secret), and `scripts/coverage_gate.mjs` lets the aggregate JSON files go up only
 if both measurements are present, the sample is not thin, and no share moved more than 5
 percentage points against the last published point with the same definition; otherwise the
-workflow opens an issue and publishes nothing. When the gate passes, the workflow opens a pull
-request with the JSON files (`main` is protected by required status checks, so it cannot push
-there). A pull request opened with the workflow's own token starts no checks, so a maintainer
-closes and reopens it, or pushes an empty commit, and merges it once the checks pass.
+workflow opens an issue and publishes nothing. When the gate passes, the workflow pushes the JSON
+files to a `coverage-board/<date>` branch and opens an issue with the link (`main` is protected
+by required status checks, so it cannot push there, and its token may not open pull requests in
+this repository). A maintainer opens the pull request from that branch, the required checks run
+on it as on any pull request, and merges it.
 `scripts/coverage_data.mjs` turns `signer/survey/*.json` into `docs/coverage/data/history.json`,
 the only file the page reads.
 

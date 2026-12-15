@@ -202,7 +202,7 @@
     </section>
     <section class="card">
       <h3>How it is published</h3>
-      <p>A GitHub Actions workflow (<code>.github/workflows/coverage.yml</code>) runs the three scripts every Monday against a public RPC node, with no key or secret. It opens a pull request with only the aggregate JSON files, and only if <code>scripts/coverage_gate.mjs</code> passes: both measurements present, the sample not thin, and no share moved more than 5 percentage points against the last published point with the same definition. A maintainer closes and reopens that pull request so the required checks run (a pull request opened with the workflow's own token starts none), then merges it. Otherwise the workflow opens an issue and publishes nothing. The December 15, 2026 BTC point went up by hand after the gate flagged a 5.7 point drop: delegated BTC fell from 686.0 to 396.3 as large SolvBTC delegations left, the BTC that left sat in migratable accounts (631.1 to 341.8), and the BTC in accounts the kit cannot migrate stayed at 54.5 (54.9 on November 21).</p>
+      <p>A GitHub Actions workflow (<code>.github/workflows/coverage.yml</code>) runs the three scripts every Monday against a public RPC node, with no key or secret. It pushes only the aggregate JSON files to a <code>coverage-board/&lt;date&gt;</code> branch and opens an issue with the link, and only if <code>scripts/coverage_gate.mjs</code> passes: both measurements present, the sample not thin, and no share moved more than 5 percentage points against the last published point with the same definition. A maintainer opens the pull request from that branch (the required checks run on it as on any pull request) and merges it. Otherwise the workflow opens an issue with the gate report and publishes nothing. The December 15, 2026 BTC point went up by hand after the gate flagged a 5.7 point drop: delegated BTC fell from 686.0 to 396.3 as large SolvBTC delegations left, the BTC that left sat in migratable accounts (631.1 to 341.8), and the BTC in accounts the kit cannot migrate stayed at 54.5 (54.9 on November 21).</p>
     </section>
   </div>
 
@@ -211,7 +211,7 @@
     <div class="links">
       <a href="https://github.com/0xjuno/starknet-pq-account/tree/main/signer/survey" target="_blank" rel="noopener"><b>Aggregate JSON files</b><span>signer/survey, one file per measurement</span></a>
       <a href="https://github.com/0xjuno/starknet-pq-account/blob/main/contracts/docs/wallet-coverage.md" target="_blank" rel="noopener"><b>Wallet coverage</b><span>Method, limits, per-class Sepolia transactions</span></a>
-      <a href="https://github.com/0xjuno/starknet-pq-account/blob/main/.github/workflows/coverage.yml" target="_blank" rel="noopener"><b>Weekly workflow</b><span>Scripts, cache, gate, what goes into the pull request</span></a>
+      <a href="https://github.com/0xjuno/starknet-pq-account/blob/main/.github/workflows/coverage.yml" target="_blank" rel="noopener"><b>Weekly workflow</b><span>Scripts, cache, gate, what goes on the branch</span></a>
       <a href="../" rel="noopener"><b>Testnet demo</b><span>Move an account and sign with both keys on Sepolia</span></a>
     </div>
   </section>
