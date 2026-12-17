@@ -14,5 +14,13 @@
     "migratedAt": "2026-11-19T12:44:37Z",
     "block": 18382531,
     "n": 2
+  },
+  {
+    "name": "0xjuno manual run 2026-12-17",
+    "address": "0x8784f35c621eaf12480a5005c36f1f2947bd0c3ef619061143d9a4bd156711",
+    "migrationTx": "0x6056ccfe4b8a773038a277bd7584573b4252b7b38a7f2151c96be21f089725f",
+    "migratedAt": "2026-12-17T00:36:15Z",
+    "block": 19755707,
+    "n": 3
   }
 ]
