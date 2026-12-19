@@ -1,5 +1,9 @@
 # ARCH-02 implementation plan: dormant PQ key
 
+> History record, moved here on 2026-12-16. The plan below says nothing was built yet; the
+> dormant PQ key has been built since. For its current state see
+> [`dormant-pq-key.md`](../../dormant-pq-key.md).
+
 Issue: https://github.com/Ryun1/starknet-pq-account/issues/26. Planned 2026-11-19. Nothing here is
 built or measured yet. Experimental and testnet-only, as in PF-00.
 

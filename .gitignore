@@ -1,5 +1,9 @@
 # Keys and mnemonics never leave the machine (testnet only, but still).
 .keys/
+# Local environment overrides; .env.example is the template that is committed.
+.env
+.env.*
+!.env.example
 *.key.json
 *mnemonic*
 *.pickle

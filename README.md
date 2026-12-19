@@ -6,6 +6,21 @@ Move an existing Starknet account (OpenZeppelin, Argent / Ready, Braavos) to pos
 signatures without changing its address or funds, back up both keys with one mnemonic, and sign
 from the browser.
 
+> **Experimental. Unaudited. Testnet only.** Do not hold real funds with these contracts.
+
+**Live:** [demo page](https://0xjuno.github.io/starknet-pq-account/) (press "Use the public demo account") | [migrate your own Sepolia account](https://0xjuno.github.io/starknet-pq-account/challenge.html) | [coverage board](https://0xjuno.github.io/starknet-pq-account/coverage/)
+
+**Check it in three lines** (Node.js 24, no Scarb, no wallet key; the two checks only read Sepolia,
+nothing is signed or sent):
+
+```sh
+git clone https://github.com/0xjuno/starknet-pq-account && cd starknet-pq-account
+(cd signer && npm install --no-package-lock --no-audit --no-fund)
+node scripts/release_manifest.mjs --chain && node signer/backup_fixtures_check.mjs
+```
+
+![Demo: restore both keys from the public demo words, send a hybrid-signed transfer, ECDSA-only rejected, lock the keys with a passkey](docs/media/demo.gif)
+
 - Fresh test accounts on eleven wallet classes in use on mainnet (Argent 0.3.0 to 0.5.0, Xverse, OKX, Braavos 1.0 to
   1.2, two OpenZeppelin classes) were migrated on Sepolia.
 - Of the 686 BTC delegated in Starknet staking on November 16, 2026, 631 BTC (92.0%) sat in
@@ -37,14 +52,12 @@ contract developers, [checking signatures from migrated accounts](contracts/docs
 validators, [migrating staker and operational accounts](contracts/docs/validators.md); security
 reviewers, [SECURITY.md](SECURITY.md) and the proposed review scope.
 
-> **Experimental. Unaudited. Testnet only.** Do not hold real funds with these contracts.
-
 **Try it:** [0xjuno.github.io/starknet-pq-account](https://0xjuno.github.io/starknet-pq-account/)
 and press "Use the public demo account". The page restores both keys inside the tab and sends a
 hybrid-signed Sepolia transfer. The demo account was migrated before 2026-10-19, so it still runs
 an earlier account class (see [Security notes](#security-notes)).
 
-**Check it without a wallet key:** these commands only build and read; nothing is signed or sent.
+**Check the build too:** these commands only build and read; nothing is signed or sent.
 Requirements: Scarb 2.18.0, Node.js 24.
 
 ```sh
@@ -59,8 +72,6 @@ node signer/backup_fixtures_check.mjs       # the public demo words give the key
 **Migrate your own account:** [the challenge page](https://0xjuno.github.io/starknet-pq-account/challenge.html)
 makes a fresh Sepolia account in your tab, and you move it in place yourself. See
 [Migrate your own account](#migrate-your-own-account-challenge).
-
-![Demo: restore both keys from the public demo words, send a hybrid-signed transfer, ECDSA-only rejected, lock the keys with a passkey](docs/media/demo.gif)
 
 ## Why
 
@@ -96,6 +107,20 @@ in-place upgrade, the hybrid signature check, key backup and recovery, and brows
 | Passkey lock | After one restore from the words, the page can lock the 64-byte seed with a passkey: AES-GCM under a key derived (HKDF-SHA256) from the passkey's WebAuthn PRF output, stored in that browser only. Later visits unlock with Face ID, fingerprint, Windows Hello or a security key; the words stay the backup. |
 | Demo scripts | Sepolia scripts for deployment, migration, negative tests, backup/recovery and the browser path (`signer/`). |
 | Quantum emergency recovery (research) | [`recovery/`](recovery/): a Cairo program that derives a wallet's Starknet key from a BIP39 seed (Braavos and Argent X derivations) so that knowledge of the seed can be proven with a STARK, for accounts that never migrated. CI generates and verifies Stwo proofs of both derivations for a public test mnemonic; zero knowledge, which a real seed needs, is still open. See its README. |
+
+## Repository map
+
+| Folder | What is in it |
+| --- | --- |
+| `contracts/` | Cairo account and verifier classes, their tests (`scarb cairo-test`), and the design notes in `contracts/docs/` |
+| `signer/` | Node.js wallet kit, browser signer, Sepolia demo and migration scripts, read-only mainnet surveys (`signer/survey/`) |
+| `release/` | Pinned release manifests for `testnet-v1`, `testnet-v1.1`, `testnet-v2` and `testnet-v2.1`, and Sepolia evidence for `testnet-v1`, `testnet-v1.1` and `testnet-v2.1` |
+| `recovery/` | Research: the Cairo program for quantum emergency recovery (see [What is here](#what-is-here)) |
+| `bench/` | Gas and correctness benchmarks, one folder per work item (`arch01`, `pf01`, `pf03`, `pf04`, `pf06`, `pf13`, `pf14`) |
+| `docs/` | GitHub Pages: demo page, challenge page, coverage board, the list of migrated challenge accounts, demo GIF |
+| `scripts/` | Release checks, page builder, coverage board data and gate, compatibility scanner, repository rules and merge gate |
+| `rules/` | Rules the CI lint job checks on every pull request |
+| `vendor/` | Third-party verifier code and the Provably Fast patches; sources and patches are listed in [`NOTICE.md`](NOTICE.md) |
 
 ## How migration works
 
