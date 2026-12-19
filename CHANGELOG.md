@@ -14,7 +14,7 @@ current count is pinned in [`scripts/cairo_tests.mjs`](scripts/cairo_tests.mjs) 
   flows now pass the option. Each signing method checks and signs one copy of what it is given
   (details, calls, typed data), so a getter or proxy cannot pass a check with one chain id, address or
   call list and the hash with another; addresses at or above the field prime are refused. Kit unit
-  tests 36 to 46. Threat model (malicious dapp row, T16),
+  tests 36 to 49. Threat model (malicious dapp row, T16),
   [`wallet-integration.md`](contracts/docs/wallet-integration.md), `pq-only.md`, `scheme-switch.md`,
   `audit-prep.md` and `verifier-replacement.md` say where the check applies and where it does not.
 - Wording: the Sepolia wallet matrix deploys fresh test accounts on wallet classes in use on mainnet;

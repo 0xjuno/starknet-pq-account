@@ -33,7 +33,7 @@ you ask otherwise. There is no bounty: nothing here is deployed on mainnet.
 | Migratable account: the three migration paths, the key-possession proof, key rotation, the verifier switch and its state check, `__validate__`, `__execute__`, `is_valid_signature`, `upgrade` | `contracts/src/migratable.cairo` | 456 lines |
 | Guarded verifier switch for accounts on earlier classes | `contracts/src/guard.cairo` | 75 lines |
 | Hybrid check: how the ECDSA and Falcon-512 results combine, and the verifier entry points (not the Falcon arithmetic) | `contracts/src/hybrid.cairo` | 560 lines |
-| Wallet kit: account classification, the refusal rules, the calls it builds, the verifier allow list | `signer/pq_account_kit.mjs` | 808 lines |
+| Wallet kit: account classification, the refusal rules, the calls it builds, the verifier allow list | `signer/pq_account_kit.mjs` | 812 lines |
 | Key derivation profiles | `signer/pq_keys.mjs` | 84 lines |
 
 Assets, actors, trust boundaries and the code that answers each threat in this scope:

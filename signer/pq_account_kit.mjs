@@ -149,7 +149,11 @@ function plainCopy(value, depth = 0) {
   }
   if (value !== null && typeof value === "object") {
     const out = {};
-    for (const k of Object.keys(value)) out[k] = plainCopy(value[k], depth + 1);
+    // defineProperty, not out[k] = ...: a key named "__proto__" stays an own property, as in the
+    // original, instead of becoming the copy's prototype.
+    for (const k of Object.keys(value)) {
+      Object.defineProperty(out, k, { value: plainCopy(value[k], depth + 1), enumerable: true, writable: true, configurable: true });
+    }
     return out;
   }
   return value;

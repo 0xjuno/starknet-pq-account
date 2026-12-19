@@ -447,6 +447,35 @@ test("self-call: signMessage checks and signs one copy of the typed data; getter
   first.message.Calls = new Proxy(first.message.Calls, { get: (t, k, r) => (k === "0" ? (r2++ === 0 ? swapCall : t[0]) : Reflect.get(t, k, r)) });
   await assert.rejects(recordingSigner().signMessage(first, ADDRESS), /OutsideExecution\): refused, call 1 of 1 is to the signing account itself/);
 });
+test("self-call: the typed data copy goes down into each call; a getter on Calls[0].To is read once", async () => {
+  const expected = await signedHash(undefined, (s) => s.signMessage(outsideV2([TOKEN]), ADDRESS));
+  const td = outsideV2([TOKEN]);
+  let n = 0;
+  Object.defineProperty(td.message.Calls[0], "To", { enumerable: true, get: () => (n++ === 0 ? TOKEN : ADDRESS) });
+  assert.equal(await signedHash(undefined, (s) => s.signMessage(td, ADDRESS)), expected);
+});
+test("self-call: typed data nested more than 64 levels deep is refused", async () => {
+  const td = typedData("SN_SEPOLIA");
+  let deep = {};
+  for (let i = 0; i < 70; i++) deep = { a: deep };
+  td.message = { ...td.message, deep };
+  const s = recordingSigner();
+  await assert.rejects(s.signMessage(td, ADDRESS), /nested more than 64 levels deep; refused/);
+  assert.equal(s.signed, 0);
+});
+test("self-call: a \"__proto__\" key in parsed typed data stays an own key in the copy, so the result matches the original (refused)", async () => {
+  const o = outsideV2([TOKEN]);
+  const calls = o.message.Calls;
+  delete o.message.Calls;
+  const parsed = JSON.parse(JSON.stringify(o).replace('"message":{', `"message":{"__proto__":{"Calls":${JSON.stringify(calls)}},`));
+  assert.ok(Object.keys(parsed.message).includes("__proto__"));
+  // starknet.js on the original: Calls is not an own field, so the hash cannot be built.
+  await assert.rejects(new Signer("0x1").signMessage(parsed, ADDRESS));
+  // HybridSigner on its copy: Calls is not there either, so it refuses before hashing.
+  const s = recordingSigner();
+  await assert.rejects(s.signMessage(parsed, ADDRESS), /whose Calls list cannot be read/);
+  assert.equal(s.signed, 0);
+});
 test("network: a chain id getter cannot pass the check with Sepolia and the hash with mainnet", async () => {
   const flip = (obj, sepolia, mainnet) => {
     let n = 0;
