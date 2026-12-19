@@ -1,7 +1,7 @@
 # Wallet coverage
 
-Which existing Starknet accounts this kit can move in place, tested three ways: one real account
-per wallet class on Sepolia, a read-only classification of recent mainnet senders, and the same
+Which existing Starknet accounts this kit can move in place, tested three ways: one fresh test account
+per wallet class deployed on Sepolia, a read-only classification of recent mainnet senders, and the same
 classification applied to every account that delegates BTC in Starknet staking.
 
 Experimental, unaudited, testnet only. Nothing here touches mainnet funds.
@@ -27,12 +27,12 @@ From 2026-11-21 the sender sample uses a fixed 24 hour window (defined in its se
 that weekly points compare. The two earlier samples used consecutive blocks over under an hour
 and are shown separately on the board.
 
-## Sepolia: one real account per wallet class seen on mainnet
+## Sepolia: one fresh test account per wallet class seen on mainnet
 
 `signer/wallet_migrate_demo.mjs` creates fresh words for each wallet, derives the classical key
 with that wallet's derivation (`argentx` for Argent, `braavos` for Braavos, `pq` for
 OpenZeppelin and for the Xverse and OKX classes, whose wallets do not publish their derivation),
-deploys a real account of that class, and migrates it with
+deploys a fresh test account of that class, and migrates it with
 `pq_account_kit.mjs` only (`inspectAccount`, then `migrationCalls`). Migratable class:
 `0x5faf94f20ce4b58b22805b4199b889adb302904301890d3d723bea7b62a9f72` (declared 2026-11-16; adds
 the state check on verifier switches to the 2026-11-02 class, migration paths unchanged). Runs on

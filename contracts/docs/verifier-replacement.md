@@ -28,7 +28,8 @@ the old verifier in place.
 - No separate proof. The transaction hash already commits to the chain, the account, the nonce
   and the candidate in the calldata, so the signature cannot be replayed onto another switch.
 - The wallet kit sends it: `switchVerifier(account, candidate, { guard, allowed })` in
-  `signer/pq_account_kit.mjs`, where `account` signs with `HybridSigner`. It first builds the
+  `signer/pq_account_kit.mjs`, where `account` signs with `HybridSigner` built with
+  `selfCalls: "owner"` (the switch calls the account itself). It first builds the
   calls with `verifierSwitchCalls`, which checks, read-only, that:
   - the account is a migrated hybrid account;
   - the candidate is in the wallet's `allowed` list, declared, exposes

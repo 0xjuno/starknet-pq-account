@@ -138,8 +138,8 @@ async function main() {
     return send(new Account({ provider, address, signer: k0.ecdsaPrivateKey }), calls, 250000000n);
   });
 
-  const asK0 = new Account({ provider, address, signer: new HybridSigner(k0) });
-  const asK1 = new Account({ provider, address, signer: new HybridSigner(k1) });
+  const asK0 = new Account({ provider, address, signer: new HybridSigner(k0, { selfCalls: "owner" }) });
+  const asK1 = new Account({ provider, address, signer: new HybridSigner(k1, { selfCalls: "owner" }) });
 
   await step("rotateBothKeys", async () => {
     const r = await send(asK0, rotationCalls(address, k0, k1), 350000000n);

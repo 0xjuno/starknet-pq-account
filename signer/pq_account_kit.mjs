@@ -9,6 +9,8 @@
 //   // (verifiers.mjs: MIGRATABLE_CLASS, verifierClass("shake-baseline") or verifierClass("shake-pf-small-v1"))
 //   // executeMigration checks the signing Account's chain; migrationCalls alone only checks info.chainId
 //   // from now on: new Account({ provider, address, signer: new HybridSigner(keys) })
+//   // the owner's own changes below call the account itself, so they need a signer built with
+//   // new HybridSigner(keys, { selfCalls: "owner" }) (hybridAccount); a dapp's signer keeps the default
 //   // later, to change verifier (same scheme only):
 //   await switchVerifier(hybridAccount, newVerifier, { guard, allowed });   // simulates, then sends
 //   // on HybridMigratableAccountV2, to change the PQ key or its scheme:
@@ -16,6 +18,9 @@
 //
 // Network guard: what sends or signs refuses every chain but Sepolia (see assertTestnetChain);
 // inspectAccount only reads and works on any chain.
+// Self-call guard: HybridSigner refuses a transaction that calls the signing account itself unless
+// built with { selfCalls: "owner" } for the owner's own flows above, and refuses a SNIP-9 outside
+// execution that calls the account in every mode (see SELF_CALL_MODES).
 import { Account, Signer, constants, ec, hash, num, shortString } from "starknet";
 import { deriveAccountKeys } from "./pq_keys.mjs";
 import { makeNtt, publicKeyFelts, signatureFelts, signTxHash } from "./falcon_adapter.mjs";
@@ -92,6 +97,84 @@ function assertNotWalletAccount(account, what) {
 async function providerChainId(provider, what) {
   if (typeof provider?.getChainId !== "function") throw new Error(`${what}: the provider has no getChainId, so the network cannot be checked`);
   return provider.getChainId();
+}
+
+// ---------------------------------------------------------------- self-call guard
+
+/**
+ * What HybridSigner does with a call whose target is the signing account itself (key rotation,
+ * verifier switch, upgrade). "refuse" (the default) refuses the whole transaction: a dapp asking
+ * the user to sign should never reach the account's own key, verifier or class entry points.
+ * "owner" signs such invokes; pass it only in a signer that runs the owner's own flows
+ * (rotationCalls, setPqKeyCalls, pqOnlyCalls, hybridModeCalls, verifierSwitchCall, switchVerifier,
+ * sendSimulated with those calls). SNIP-9 outside executions that call the account are refused in
+ * both modes. The check sees the calls in the signed transaction only: it compares each call's
+ * target with the signing address and does not follow what a called contract does next.
+ */
+export const SELF_CALL_MODES = Object.freeze(["refuse", "owner"]);
+
+/** The STARK field prime. A felt is in [0, P); a larger number would alias a smaller address. */
+const STARK_P = 2n ** 251n + 17n * 2n ** 192n + 1n;
+
+/**
+ * An address as a bigint, from a felt (hex with or without leading zeros, decimal string, bigint,
+ * number); null if absent, unreadable, negative or not below the field prime (so 0x123 + P is not
+ * read as 0x123 or as anything else).
+ */
+function addressValue(address) {
+  if (address === undefined || address === null || address === "") return null;
+  let v = null;
+  try {
+    if (typeof address === "bigint") v = address;
+    else if (typeof address === "number") v = Number.isSafeInteger(address) ? BigInt(address) : null;
+    else if (typeof address === "string" && (/^0x[0-9a-f]+$/i.test(address) || /^[0-9]+$/.test(address))) v = BigInt(address);
+  } catch {
+    return null;
+  }
+  return v !== null && v >= 0n && v < STARK_P ? v : null;
+}
+
+/**
+ * A plain copy of typed data or call lists: arrays and objects are rebuilt from their own
+ * enumerable values, each property and index read exactly once, so getters and proxies cannot
+ * answer a check with one value and the hash with another. Primitives are kept as they are.
+ */
+function plainCopy(value, depth = 0) {
+  if (depth > 64) throw new Error("HybridSigner: typed data nested more than 64 levels deep; refused");
+  if (Array.isArray(value)) {
+    const n = value.length;
+    const out = new Array(n);
+    for (let i = 0; i < n; i++) out[i] = plainCopy(value[i], depth + 1);
+    return out;
+  }
+  if (value !== null && typeof value === "object") {
+    const out = {};
+    // defineProperty, not out[k] = ...: a key named "__proto__" stays an own property, as in the
+    // original, instead of becoming the copy's prototype.
+    for (const k of Object.keys(value)) {
+      Object.defineProperty(out, k, { value: plainCopy(value[k], depth + 1), enumerable: true, writable: true, configurable: true });
+    }
+    return out;
+  }
+  return value;
+}
+
+/**
+ * Throws if any of `targets` (call targets, in order) is `account`. `owner` lets the caller skip
+ * the check (HybridSigner with selfCalls: "owner"); `how` is the sentence that says how to turn it on.
+ */
+function assertNoSelfCall(targets, account, what, how) {
+  const self = addressValue(account);
+  if (self === null) {
+    throw new Error(`${what}: no readable signing account address (${account}), so calls to the account itself cannot be checked; refused.`);
+  }
+  for (let i = 0; i < targets.length; i++) {
+    const to = addressValue(targets[i]);
+    if (to === null) throw new Error(`${what}: call ${i + 1} of ${targets.length} has no readable target address (${targets[i]}); refused.`);
+    if (to === self) {
+      throw new Error(`${what}: refused, call ${i + 1} of ${targets.length} is to the signing account itself (${num.toHex(self)}), and a dapp must not reach the account's own key, verifier or class entry points through this signer; ${how}`);
+    }
+  }
 }
 
 /**
@@ -209,28 +292,54 @@ export function hybridSignature(msgHash, keys) {
  * typedData.domain.chainId) is in ALLOWED_CHAIN_IDS; anything else, or no chain id, throws before
  * signing. Typed data must also declare chainId in its domain type, otherwise the hash would not
  * commit to the chain. signRaw (and hybridSignature, falconSignature) sign a bare hash and cannot
- * see the chain: call them only for hashes you built for Sepolia. `allowMainnet` and `mainnetAck`
+ * see the chain or the calls: call them only for hashes you built for Sepolia, for calls you checked. `allowMainnet` and `mainnetAck`
  * are reserved option names, which are refused.
+ *
+ * Self-calls (see SELF_CALL_MODES): by default a transaction with any call to the signing account
+ * (details.walletAddress) is refused, wherever the call sits in the list, and so is a SNIP-9
+ * OutsideExecution (revision 0 `calls[].to`, revision 1 `Calls[].To`) with a call to
+ * `accountAddress`. Addresses are compared as numbers, so "0x0123", "0x123" and "291" are the same
+ * account. `selfCalls: "owner"` signs self-call invokes (not outside executions) for the owner's
+ * own key, verifier and upgrade flows; any other value, true included, is refused. Each method
+ * copies what it is given (details, calls, typed data) once, checks the copy and signs the copy.
+ * Addresses must be felts: at or above the field prime, or negative, they are refused.
  */
 export class HybridSigner extends Signer {
-  constructor(keys, { pqOnly = false, allowMainnet, mainnetAck } = {}) {
+  constructor(keys, { pqOnly = false, selfCalls = "refuse", allowMainnet, mainnetAck } = {}) {
+    if (!SELF_CALL_MODES.includes(selfCalls)) {
+      throw new Error(`HybridSigner: selfCalls must be "refuse" (the default) or "owner", got ${typeof selfCalls === "string" ? JSON.stringify(selfCalls) : String(selfCalls)}; refused.`);
+    }
     super(keys.ecdsaPrivateKey); this.keys = keys; this.pqOnly = pqOnly; this.network = { allowMainnet, mainnetAck };
+    // Fixed for the signer's life: a dapp-facing signer cannot be switched to "owner" later.
+    Object.defineProperty(this, "selfCalls", { value: selfCalls, writable: false, enumerable: true, configurable: false });
   }
   async signRaw(msgHash) { return this.pqOnly ? falconSignature(msgHash, this.keys) : hybridSignature(msgHash, this.keys); }
+  // Every check below runs on a copy made before it, and the copy is what gets signed: a getter or
+  // proxy cannot pass a check with one value (chain id, address, call list) and the hash with another.
   async signTransaction(transactions, details) {
-    assertTestnetChain(details?.chainId, this.network, "HybridSigner.signTransaction");
-    return super.signTransaction(transactions, details);
+    const what = "HybridSigner.signTransaction";
+    const signing = { ...details };
+    const calls = (Array.isArray(transactions) ? [...transactions] : [transactions]).map((c) => ({ ...c }));
+    assertTestnetChain(signing.chainId, this.network, what);
+    if (this.selfCalls !== "owner") {
+      assertNoSelfCall(calls.map((c) => c.contractAddress), signing.walletAddress, what,
+        `for the owner's own key, verifier and upgrade flows, build the signer with new HybridSigner(keys, { selfCalls: "owner" }).`);
+    }
+    return super.signTransaction(calls, signing);
   }
   async signDeployAccountTransaction(details) {
-    assertTestnetChain(details?.chainId, this.network, "HybridSigner.signDeployAccountTransaction");
-    return super.signDeployAccountTransaction(details);
+    const signing = { ...details };
+    assertTestnetChain(signing.chainId, this.network, "HybridSigner.signDeployAccountTransaction");
+    return super.signDeployAccountTransaction(signing);
   }
   async signDeclareTransaction(details) {
-    assertTestnetChain(details?.chainId, this.network, "HybridSigner.signDeclareTransaction");
-    return super.signDeclareTransaction(details);
+    const signing = { ...details };
+    assertTestnetChain(signing.chainId, this.network, "HybridSigner.signDeclareTransaction");
+    return super.signDeclareTransaction(signing);
   }
-  async signMessage(typedData, accountAddress) {
+  async signMessage(original, accountAddress) {
     const what = "HybridSigner.signMessage";
+    const typedData = plainCopy(original);
     // The domain type starknet.js hashes with (same rule as its identifyRevision): revision 1
     // uses StarknetDomain, revision 0 StarkNetDomain. Without a chainId field there, the value in
     // domain.chainId is not part of the hash and the signature is valid on every chain.
@@ -243,6 +352,17 @@ export class HybridSigner extends Signer {
       throw new Error(`${what}: the ${domainType} type has no chainId field, so the signature would not be bound to a chain; refused`);
     }
     assertTestnetChain(typedData.domain.chainId, this.network, what);
+    // SNIP-9 outside execution: revision 0 (V1) lists calls as message.calls[].to, revision 1 (V2)
+    // as message.Calls[].To (type names as in SNIP-9 and starknet.js OutsideExecutionTypesV1, V2).
+    if (typedData.primaryType === "OutsideExecution" || "OutsideExecution" in types) {
+      const [field, to] = domainType === "StarknetDomain" ? ["Calls", "To"] : ["calls", "to"];
+      const calls = typedData.primaryType === "OutsideExecution" ? typedData.message?.[field] : undefined;
+      if (!Array.isArray(calls)) {
+        throw new Error(`${what}: an OutsideExecution typed data whose ${field} list cannot be read (primaryType ${typedData.primaryType}), so calls to the account itself cannot be checked; refused.`);
+      }
+      assertNoSelfCall(calls.map((c) => c?.[to]), accountAddress, `${what} (OutsideExecution)`,
+        `outside executions that call the account are refused in every mode; send the owner's own changes as an invoke with new HybridSigner(keys, { selfCalls: "owner" }).`);
+    }
     return super.signMessage(typedData, accountAddress);
   }
 }
@@ -328,7 +448,7 @@ export async function executeMigration(account, info, keys, options, details = {
 
 /**
  * Calls that move a migrated account from `current` keys to `next` keys (both prepareKeys
- * output). Sign the transaction with the CURRENT keys (HybridSigner). Each proof is signed by the
+ * output). Sign the transaction with the CURRENT keys (HybridSigner with selfCalls: "owner"). Each proof is signed by the
  * key pair the account holds after that call, so keys the user cannot sign with revert the
  * rotation instead of locking the account. No network check here: the proofs are signed as bare
  * hashes (hybridSignature) and commit to the keys, not the chain, and the transaction's chain is
@@ -356,7 +476,7 @@ export function rotationCalls(address, current, next) {
  * HybridMigratableAccountV2: the calls that replace the PQ key and its verifier, for a key
  * rotation (same verifier) or a change of scheme. `current` and `next` are prepareKeys output;
  * `next.falconFelts` is the new PQ key's felts whatever the scheme. Sign the transaction with the
- * CURRENT keys and send it with sendSimulated. The proof is signed by the current ECDSA key and
+ * CURRENT keys (HybridSigner with selfCalls: "owner") and send it with sendSimulated. The proof is signed by the current ECDSA key and
  * the NEW PQ key and checked on chain by the NEW verifier, so a key, verifier or setup that does
  * not work reverts instead of locking the account.
  *
@@ -411,7 +531,7 @@ export async function accountMode(provider, address, { pqOnlyVerifiers = PQ_ONLY
 /**
  * Moves a HybridMigratableAccountV2 to PQ-only, keeping its keys: set_pq_key with the same PQ key,
  * a Falcon-only verifier, and a Falcon-only proof over rotation_hash. Sign with the hybrid
- * HybridSigner. Refuses unless acceptUnreviewedVerifier: true, because no PQ-only verifier has been
+ * HybridSigner built with selfCalls: "owner". Refuses unless acceptUnreviewedVerifier: true, because no PQ-only verifier has been
  * reviewed (PF-08). `upgradeTo`: the V2 class hash, for an account on the earlier class; it must
  * be in `allowedUpgradeClasses` (KNOWN_V2_CLASSES unless the caller passes its own).
  */
@@ -430,7 +550,7 @@ export function pqOnlyCalls(address, keys, { verifierClass, upgradeTo, acceptUnr
 
 /**
  * Moves a PQ-only account back to hybrid with a NEW ECDSA key (`next.ecdsa*`; `next` may also
- * carry a new Falcon key). Sign with HybridSigner(current, { pqOnly: true }). The first proof is
+ * carry a new Falcon key). Sign with HybridSigner(current, { pqOnly: true, selfCalls: "owner" }). The first proof is
  * Falcon-only by the current key, checked by the PQ-only verifier; the second is hybrid by the
  * next pair, checked by `verifierClass`, so it proves the new ECDSA key. The contract would accept
  * the old ECDSA key back; the kit refuses it, since a PQ-only account's ECDSA key may have leaked.

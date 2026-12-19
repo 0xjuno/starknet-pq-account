@@ -35,8 +35,8 @@ bench/pf04/screen.sh JOB...  # declare size of board entries as our verifier cla
 - **Rejected signature.** Valid ECDSA half, Falcon half of another message: the most expensive way
   to fail (ECDSA is checked first, so a bad ECDSA half costs almost nothing).
 - **Migration.** A legacy OpenZeppelin-style account (`src/legacy.cairo`) runs `upgrade` to
-  `HybridMigratableAccount` and `migrate` with the proof. Real Argent and Braavos classes are
-  measured on Sepolia.
+  `HybridMigratableAccount` and `migrate` with the proof. The Argent and Braavos classes are
+  measured on Sepolia, on fresh test accounts.
 - **Steps** are measured separately in Cairo-steps mode, worst vector only.
 
 ## Results
@@ -221,8 +221,8 @@ value plus 1%.
 ## Sepolia receipts
 
 Complete transactions on Sepolia (Starknet 0.14.4) on 2026-10-27, collected by
-`signer/pf04_sepolia.mjs receipts` into `sepolia.json`. Small: real Argent and Braavos accounts
-from fresh words, migrated in place by `signer/wallet_migrate_demo.mjs` (`PQ_MATRIX_RUN=pf04-small`)
+`signer/pf04_sepolia.mjs receipts` into `sepolia.json`. Small: fresh Argent and Braavos test accounts
+from new words, migrated in place by `signer/wallet_migrate_demo.mjs` (`PQ_MATRIX_RUN=pf04-small`)
 to verifier class `0x333aa6a6…afb0fb1`, migratable class `0x4b067679…e27a78`. Baseline: the
 `HybridShakeAccount`-verifier runs in `contracts/docs/wallet-coverage.md`, same migratable class.
 L2 gas from the receipts:

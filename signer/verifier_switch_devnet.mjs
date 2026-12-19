@@ -91,7 +91,7 @@ for (const [cls, label] of Object.entries(MIGRATABLE)) {
   await wait(dep.transaction_hash);
   const address = dep.contract_address;
   await rpc("devnet_mint", { address, amount: 10 ** 21, unit: "FRI" });
-  const acc = new Account({ provider, address, signer: new HybridSigner(keys), cairoVersion: "1" });
+  const acc = new Account({ provider, address, signer: new HybridSigner(keys, { selfCalls: "owner" }), cairoVersion: "1" });
   const pointer = async () => (await view(address, "get_verifier_class_hash"))[0];
   const keysUnchanged = async () =>
     BigInt((await view(address, "get_ecdsa_public_key"))[0]) === BigInt(keys.ecdsaPublicKey) &&

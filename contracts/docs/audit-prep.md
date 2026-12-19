@@ -46,7 +46,8 @@ above can at most flag that call; none follows it into the verifier class, which
 time. The checks on that path are tests: the invariants in
 [`invariants.md`](invariants.md) (INV-7 covers the verifier switch and the guard) and threats T10
 and T11 in [`threat-model.md`](threat-model.md). T16 (a dapp asking the owner to sign a switch to a
-hostile class) is open there: the contract cannot tell, and the wallet has to.
+hostile class) is partly covered there: the contract cannot tell; the kit's `HybridSigner` refuses
+calls to the account by default, and a wallet that signs another way has to decide itself.
 
 ## 2. Test coverage
 

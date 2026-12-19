@@ -24,7 +24,7 @@ to offer their users an in-place move to post-quantum signatures.
 | 3. Derive | Derive both keys from the user's words; the Falcon key comes from the same seed | `deriveAccountKeys(words, index, profile)`, `prepareKeys(keys, roots)` |
 | 4. Migrate | Build the wallet-specific migration and send it with a starknet.js `Account` that signs with the **current** ECDSA key; this checks that the Account's provider is on Sepolia (a `WalletAccount` is refused) | `executeMigration(account, info, keys, { migratableClass, verifierClass })` (builds with `migrationCalls`) |
 | 5. Sign | From now on, sign every transaction with both keys | `new HybridSigner(keys)` |
-| 6. Maintain | Rotate keys with proofs; move to another verifier of the same scheme through the guard | `rotationCalls`, `switchVerifier` |
+| 6. Maintain | Rotate keys with proofs; move to another verifier of the same scheme through the guard. These call the account itself, so sign them with a separate signer built for the owner | `rotationCalls`, `switchVerifier`, with `new HybridSigner(keys, { selfCalls: "owner" })` |
 
 All of it is in [`signer/pq_account_kit.mjs`](../../signer/pq_account_kit.mjs) (starknet.js 10.8,
 `@noble/post-quantum` 0.6.1). The class hashes come from
@@ -49,6 +49,8 @@ await executeMigration(current, info, keys, {
 });                                                         // refused unless the Account is on Sepolia
 
 const hybrid = new Account({ provider, address, signer: new HybridSigner(keys) });
+// only for the owner's own rotation, verifier switch or upgrade, never for a dapp's request:
+const owner = new Account({ provider, address, signer: new HybridSigner(keys, { selfCalls: "owner" }) });
 ```
 
 `roots` is [`signer/falcon_ntt_roots.json`](../../signer/falcon_ntt_roots.json): it converts the
@@ -65,8 +67,8 @@ Falcon public key into the felts the account stores.
 In every case the transaction carries a proof: a hybrid signature by both new keys over
 `poseidon("starknet-pq-register-v1", ecdsa_key, ...falcon_key)`. If the wallet derived a key the
 user cannot sign with, the proof fails and the whole transaction reverts, so the account is never
-left in a state nobody can sign for. One real account of each class was migrated this way on
-Sepolia: [`wallet-coverage.md`](wallet-coverage.md).
+left in a state nobody can sign for. One fresh test account of each class was deployed and migrated
+this way on Sepolia: [`wallet-coverage.md`](wallet-coverage.md).
 
 ## Keys
 
@@ -144,6 +146,16 @@ browser.
     `public_demo_setup.mjs`, `wallet_migrate_demo.mjs`); and `rotation_sepolia.mjs` and
     `validator_sepolia.mjs`, which send `migrationCalls` with a plain ECDSA Account instead of
     `executeMigration`.
+- **Self-calls.** By default `HybridSigner` refuses to sign a transaction with any call to the
+  signing account (`details.walletAddress`), wherever the call sits in the list, and a SNIP-9
+  outside execution (revision 0 `calls[].to`, revision 1 `Calls[].To`) that calls the account.
+  Addresses are compared as numbers. The owner's own flows (`rotationCalls`, `setPqKeyCalls`,
+  `pqOnlyCalls`, `hybridModeCalls`, `verifierSwitchCall`, `switchVerifier`, `sendSimulated` with
+  those calls) need a signer built with `selfCalls: "owner"`; any other value is refused, and
+  outside executions that call the account are refused in both modes. Keep that signer out of
+  the path that signs dapp requests. The check compares call targets only; it does not see what a
+  called contract does next. `executeMigration` signs with the plain ECDSA key, not
+  `HybridSigner`, and is not affected.
 - **Mainnet senders this covers.** In two samples of 400 recent mainnet senders, 90.5% and 87.5%
   used a class this kit migrates ([`wallet-coverage.md`](wallet-coverage.md)).
 

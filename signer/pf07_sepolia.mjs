@@ -88,7 +88,7 @@ async function switchDemo(dry) {
   await assertGuard();
   if (state.switch) { console.log(`switch: done (${state.switch.tx})`); await assertState(keys, SMALL, "after the switch"); return; }
   await assertState(keys, BASELINE, "before the switch");
-  const hybrid = new Account({ provider, address: DEMO, signer: new HybridSigner(keys) });
+  const hybrid = new Account({ provider, address: DEMO, signer: new HybridSigner(keys, { selfCalls: "owner" }) });
   // No tip given: starknet.js estimates the recommended tip for the simulation and the send.
   const r = await switchVerifier(hybrid, SMALL, { guard: GUARD, allowed: ALLOWED_VERIFIERS, dryRun: dry });
   if (dry) {

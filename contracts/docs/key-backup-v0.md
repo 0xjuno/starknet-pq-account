@@ -99,8 +99,8 @@ and Falcon keys, after its switch to the small verifier as before. The noble (v0
 
 ## Sepolia evidence: wallet accounts (2026-10-17)
 
-`signer/wallet_migrate_demo.mjs` creates words for each wallet, deploys a real account from
-them (Argent 0.5.0, Braavos), migrates it, and checks that the classical and Falcon keys stored
+`signer/wallet_migrate_demo.mjs` creates words for each wallet, deploys a fresh Sepolia test account
+from them (Argent 0.5.0, Braavos), migrates it, and checks that the classical and Falcon keys stored
 on-chain are the ones the words produce:
 
 - Argent 0.5.0, `argentx` profile: `0x61228909093cb162adc6e487f816a5c5845b219341914bf1ae0b4894c80023a`

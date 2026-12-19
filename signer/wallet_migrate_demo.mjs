@@ -1,4 +1,4 @@
-// Sepolia matrix: deploy REAL accounts of each wallet class seen on mainnet (Argent 0.3.0 to 0.5.0,
+// Sepolia matrix: deploy fresh test accounts on each wallet class that is in use on mainnet (Argent 0.3.0 to 0.5.0,
 // Braavos 1.0.0 to 1.2.0, OpenZeppelin) and migrate each in place to the hybrid ECDSA + Falcon-512
 // account using only pq_account_kit.mjs. TESTNET ONLY.
 //   - keys come from fresh words with that wallet's ECDSA derivation (pq_keys.mjs profiles);

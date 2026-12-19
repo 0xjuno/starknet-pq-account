@@ -96,7 +96,10 @@ alone, so a dapp that checks SNIP-12 signatures through the account sees Falcon-
 | `new HybridSigner(keys, { pqOnly: true })` | signs Falcon alone |
 | `falconSignature(hash, keys)` | the Falcon half of `hybridSignature` |
 
-Send with `sendSimulated(account, calls)`, signing with the CURRENT mode's signer.
+Send with `sendSimulated(account, calls)`, signing with the CURRENT mode's signer built with
+`selfCalls: "owner"` (`new HybridSigner(keys, { selfCalls: "owner" })` in hybrid mode,
+`new HybridSigner(keys, { pqOnly: true, selfCalls: "owner" })` in PQ-only mode): the calls go
+to the account itself, which `HybridSigner` refuses by default.
 
 ## Tests
 

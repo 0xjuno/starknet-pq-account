@@ -72,7 +72,8 @@ account keeps its old key and verifier. The fee is charged and the nonce advance
 
 Kit: `setPqKeyCalls(address, current, next, { verifierClass, setupClass, upgradeTo })` builds the
 calls and the proof, and `sendSimulated(account, calls)` simulates them with validation before
-sending (`signer/pq_account_kit.mjs`). `migrationCalls` takes `setupClass` when the target is V2.
+sending (`signer/pq_account_kit.mjs`). The calls go to the account itself, so `account` signs with
+`new HybridSigner(keys, { selfCalls: "owner" })`; the default signer refuses them. `migrationCalls` takes `setupClass` when the target is V2.
 
 ## Limits
 

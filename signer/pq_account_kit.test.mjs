@@ -238,7 +238,9 @@ const typedData = (chainId) => ({
   domain: { name: "kit-test", version: "1", chainId, revision: "1" },
   message: { text: "hello" },
 });
-const CALL = [{ contractAddress: ADDRESS, entrypoint: "transfer", calldata: [] }];
+// A call to another contract (a token), not to the signing account ADDRESS: see the self-call tests.
+const TOKEN = "0x456";
+const CALL = [{ contractAddress: TOKEN, entrypoint: "transfer", calldata: [] }];
 
 test("network: HybridSigner signs transactions and typed data for Sepolia", async () => {
   const s = recordingSigner();
@@ -294,6 +296,219 @@ test("network: HybridSigner.signMessage needs chainId in the domain type, not on
   legacyNoField.types.StarkNetDomain = legacyNoField.types.StarkNetDomain.filter((f) => f.name !== "chainId");
   await assert.rejects(s.signMessage(legacyNoField, ADDRESS), /StarkNetDomain type has no chainId field/);
   assert.equal(s.signed, 1);
+});
+
+// Self-call guard: a dapp must not get the signer to call the signing account itself.
+const selfCall = (address, entrypoint = "set_verifier_class_hash") => ({ contractAddress: address, entrypoint, calldata: ["0x1"] });
+// SNIP-9 outside execution typed data as starknet.js builds it (OutsideExecutionTypesV1, V2).
+const outsideV1 = (to) => ({
+  types: {
+    StarkNetDomain: [{ name: "name", type: "felt" }, { name: "version", type: "felt" }, { name: "chainId", type: "felt" }],
+    OutsideExecution: [{ name: "caller", type: "felt" }, { name: "nonce", type: "felt" }, { name: "execute_after", type: "felt" },
+      { name: "execute_before", type: "felt" }, { name: "calls_len", type: "felt" }, { name: "calls", type: "OutsideCall*" }],
+    OutsideCall: [{ name: "to", type: "felt" }, { name: "selector", type: "felt" }, { name: "calldata_len", type: "felt" }, { name: "calldata", type: "felt*" }],
+  },
+  primaryType: "OutsideExecution",
+  domain: { name: "Account.execute_from_outside", version: "1", chainId: "SN_SEPOLIA" },
+  message: { caller: "0x414e595f43414c4c4552", nonce: "0x1", execute_after: "0x0", execute_before: "0xffffffffff", calls_len: to.length,
+    calls: to.map((t) => ({ to: t, selector: "0x2", calldata_len: 1, calldata: ["0x1"] })) },
+});
+const outsideV2 = (to) => ({
+  types: {
+    StarknetDomain: [{ name: "name", type: "shortstring" }, { name: "version", type: "shortstring" }, { name: "chainId", type: "shortstring" }, { name: "revision", type: "shortstring" }],
+    OutsideExecution: [{ name: "Caller", type: "ContractAddress" }, { name: "Nonce", type: "felt" }, { name: "Execute After", type: "u128" },
+      { name: "Execute Before", type: "u128" }, { name: "Calls", type: "Call*" }],
+    Call: [{ name: "To", type: "ContractAddress" }, { name: "Selector", type: "selector" }, { name: "Calldata", type: "felt*" }],
+  },
+  primaryType: "OutsideExecution",
+  domain: { name: "Account.execute_from_outside", version: "2", chainId: "SN_SEPOLIA", revision: "1" },
+  message: { Caller: "0x414e595f43414c4c4552", Nonce: "0x1", "Execute After": "0x0", "Execute Before": "0xffffffffff",
+    Calls: to.map((t) => ({ To: t, Selector: "0x2", Calldata: ["0x1"] })) },
+});
+
+test("self-call: HybridSigner refuses an invoke to the signing account by default, in hex, zero-padded hex and decimal", async () => {
+  const s = recordingSigner();
+  for (const form of [ADDRESS, "0x" + "0".repeat(61) + "123", BigInt(ADDRESS).toString()]) {
+    await assert.rejects(s.signTransaction([selfCall(form)], invokeDetails(SEPOLIA)), /HybridSigner\.signTransaction: refused, call 1 of 1 is to the signing account itself \(0x123\)/);
+  }
+  await assert.rejects(s.signTransaction([selfCall("0X123")], invokeDetails(SEPOLIA)), /call 1 of 1 is to the signing account itself/);
+  // The signing address written differently from the call's address: still the same account.
+  await assert.rejects(s.signTransaction([selfCall("0x123")], { ...invokeDetails(SEPOLIA), walletAddress: "291" }), /call 1 of 1 is to the signing account itself/);
+  assert.equal(s.signed, 0);
+});
+test("self-call: a self-call hidden between other calls is refused, and so is a single call object", async () => {
+  const s = recordingSigner();
+  const calls = [CALL[0], selfCall("0x0123", "rotate_falcon_public_key"), { contractAddress: "0x789", entrypoint: "approve", calldata: [] }];
+  await assert.rejects(s.signTransaction(calls, invokeDetails(SEPOLIA)), /call 2 of 3 is to the signing account itself .*selfCalls: "owner"/);
+  await assert.rejects(s.signTransaction(selfCall(ADDRESS), invokeDetails(SEPOLIA)), /call 1 of 1 is to the signing account itself/);
+  assert.equal(s.signed, 0);
+});
+test("self-call: unreadable signing address or call target is refused, not passed", async () => {
+  const s = recordingSigner();
+  await assert.rejects(s.signTransaction(CALL, { ...invokeDetails(SEPOLIA), walletAddress: undefined }), /no readable signing account address/);
+  await assert.rejects(s.signTransaction([{ entrypoint: "transfer", calldata: [] }], invokeDetails(SEPOLIA)), /call 1 of 1 has no readable target address/);
+  await assert.rejects(s.signTransaction([selfCall("0x12z")], invokeDetails(SEPOLIA)), /call 1 of 1 has no readable target address/);
+  // A getter cannot answer the check with one address and the signed hash with another.
+  let reads = 0;
+  const shifty = { entrypoint: "set_verifier_class_hash", calldata: ["0x1"], get contractAddress() { return reads++ === 0 ? TOKEN : ADDRESS; } };
+  let hashed;
+  const t = recordingSigner();
+  t.signRaw = async (h) => { hashed = h; return ["0x1", "0x2"]; };
+  await t.signTransaction([shifty], invokeDetails(SEPOLIA));
+  const plain = recordingSigner();
+  let expected;
+  plain.signRaw = async (h) => { expected = h; return ["0x1", "0x2"]; };
+  await plain.signTransaction([{ ...shifty, contractAddress: TOKEN }], invokeDetails(SEPOLIA));
+  assert.equal(hashed, expected);
+  assert.equal(s.signed, 0);
+});
+test("self-call: SNIP-9 OutsideExecution revision 1 (V2) and revision 0 (V1) calling the account are refused", async () => {
+  const s = recordingSigner();
+  await assert.rejects(s.signMessage(outsideV2([TOKEN, "0x0123"]), ADDRESS), /HybridSigner\.signMessage \(OutsideExecution\): refused, call 2 of 2 is to the signing account itself/);
+  await assert.rejects(s.signMessage(outsideV1([BigInt(ADDRESS).toString()]), ADDRESS), /HybridSigner\.signMessage \(OutsideExecution\): refused, call 1 of 1 is to the signing account itself/);
+  // Refused in "owner" mode too.
+  const owner = recordingSigner({ selfCalls: "owner" });
+  await assert.rejects(owner.signMessage(outsideV2([ADDRESS]), ADDRESS), /refused in every mode/);
+  await assert.rejects(owner.signMessage(outsideV1([ADDRESS]), ADDRESS), /refused in every mode/);
+  // A call list under the other revision's field name cannot be read: refused.
+  const mixed = outsideV2([TOKEN]);
+  mixed.message = { ...mixed.message, calls: mixed.message.Calls }; delete mixed.message.Calls;
+  await assert.rejects(s.signMessage(mixed, ADDRESS), /OutsideExecution typed data whose Calls list cannot be read/);
+  await assert.rejects(s.signMessage(outsideV2([TOKEN]), undefined), /no readable signing account address/);
+  // The OutsideExecution type under another primary type cannot be checked: refused.
+  await assert.rejects(s.signMessage({ ...outsideV2([TOKEN]), primaryType: "Call" }, ADDRESS), /whose Calls list cannot be read \(primaryType Call\)/);
+  assert.equal(s.signed + owner.signed, 0);
+});
+test("self-call: transactions and outside executions that do not call the account are signed as before", async () => {
+  const s = recordingSigner();
+  await s.signTransaction([CALL[0], { contractAddress: "0x789", entrypoint: "approve", calldata: [] }], invokeDetails(SEPOLIA));
+  await s.signMessage(outsideV2([TOKEN, "0x789"]), ADDRESS);
+  await s.signMessage(outsideV1([TOKEN]), ADDRESS);
+  await s.signMessage(typedData("SN_SEPOLIA"), ADDRESS);
+  assert.equal(s.signed, 4);
+});
+test("self-call: selfCalls \"owner\" signs the owner's self-call invokes; the chain guard still applies", async () => {
+  const s = recordingSigner({ selfCalls: "owner" });
+  await s.signTransaction([selfCall(ADDRESS), CALL[0]], invokeDetails(SEPOLIA));
+  await s.signTransaction(setPqKeyCalls(ADDRESS, keysForTest(), keysForTest(), { verifierClass: Object.keys(KNOWN_VERIFIERS)[0] }), invokeDetails(SEPOLIA));
+  await assert.rejects(s.signTransaction([selfCall(ADDRESS)], invokeDetails(MAINNET)), /refused on SN_MAIN/);
+  assert.equal(s.signed, 2);
+  // The same owner calls with the default signer are refused.
+  await assert.rejects(recordingSigner().signTransaction(setPqKeyCalls(ADDRESS, keysForTest(), keysForTest(), { verifierClass: Object.keys(KNOWN_VERIFIERS)[0] }), invokeDetails(SEPOLIA)),
+    /is to the signing account itself/);
+});
+test("self-call: selfCalls takes \"refuse\" or \"owner\" only; booleans and unknown values are refused", () => {
+  assert.equal(new HybridSigner({ ecdsaPrivateKey: "0x1" }).selfCalls, "refuse");
+  assert.equal(new HybridSigner({ ecdsaPrivateKey: "0x1" }, { selfCalls: "refuse" }).selfCalls, "refuse");
+  for (const bad of [true, false, "Owner", "allow", 1, null]) {
+    assert.throws(() => new HybridSigner({ ecdsaPrivateKey: "0x1" }, { selfCalls: bad }), /HybridSigner: selfCalls must be "refuse" \(the default\) or "owner"/);
+  }
+  // Fixed once built.
+  const s = new HybridSigner({ ecdsaPrivateKey: "0x1" });
+  assert.throws(() => { s.selfCalls = "owner"; }, TypeError);
+  assert.equal(s.selfCalls, "refuse");
+});
+
+// Check and sign the same values: the hash a recording signer is asked to sign.
+async function signedHash(options, sign) {
+  const s = recordingSigner(options);
+  let h;
+  s.signRaw = async (x) => { h = x; return ["0x1", "0x2"]; };
+  await sign(s);
+  return h;
+}
+const swapCall = { To: ADDRESS, Selector: "0x2", Calldata: ["0x1"] };
+
+test("self-call: signMessage checks and signs one copy of the typed data; getters and proxies cannot swap the calls", async () => {
+  const expectedV2 = await signedHash(undefined, (s) => s.signMessage(outsideV2([TOKEN]), ADDRESS));
+  const expectedV1 = await signedHash(undefined, (s) => s.signMessage(outsideV1([TOKEN]), ADDRESS));
+  // A getter on message.Calls (revision 1): the normal list first, a call to the account after.
+  const v2 = outsideV2([TOKEN]);
+  const [good2, bad2] = [v2.message.Calls, outsideV2([ADDRESS]).message.Calls];
+  let n2 = 0;
+  Object.defineProperty(v2.message, "Calls", { enumerable: true, get: () => (n2++ === 0 ? good2 : bad2) });
+  assert.equal(await signedHash(undefined, (s) => s.signMessage(v2, ADDRESS)), expectedV2);
+  // The same on message.calls (revision 0).
+  const v1 = outsideV1([TOKEN]);
+  const [good1, bad1] = [v1.message.calls, outsideV1([ADDRESS]).message.calls];
+  let n1 = 0;
+  Object.defineProperty(v1.message, "calls", { enumerable: true, get: () => (n1++ === 0 ? good1 : bad1) });
+  assert.equal(await signedHash(undefined, (s) => s.signMessage(v1, ADDRESS)), expectedV1);
+  // A proxy over the Calls array whose index 0 changes on the second read.
+  const px = outsideV2([TOKEN]);
+  let reads = 0;
+  px.message.Calls = new Proxy(px.message.Calls, {
+    get: (t, k, r) => (k === "0" ? (reads++ === 0 ? t[0] : swapCall) : Reflect.get(t, k, r)),
+  });
+  assert.equal(await signedHash(undefined, (s) => s.signMessage(px, ADDRESS)), expectedV2);
+  // A proxy that answers the call to the account first is refused.
+  const first = outsideV2([TOKEN]);
+  let r2 = 0;
+  first.message.Calls = new Proxy(first.message.Calls, { get: (t, k, r) => (k === "0" ? (r2++ === 0 ? swapCall : t[0]) : Reflect.get(t, k, r)) });
+  await assert.rejects(recordingSigner().signMessage(first, ADDRESS), /OutsideExecution\): refused, call 1 of 1 is to the signing account itself/);
+});
+test("self-call: the typed data copy goes down into each call; a getter on Calls[0].To is read once", async () => {
+  const expected = await signedHash(undefined, (s) => s.signMessage(outsideV2([TOKEN]), ADDRESS));
+  const td = outsideV2([TOKEN]);
+  let n = 0;
+  Object.defineProperty(td.message.Calls[0], "To", { enumerable: true, get: () => (n++ === 0 ? TOKEN : ADDRESS) });
+  assert.equal(await signedHash(undefined, (s) => s.signMessage(td, ADDRESS)), expected);
+});
+test("self-call: typed data nested more than 64 levels deep is refused", async () => {
+  const td = typedData("SN_SEPOLIA");
+  let deep = {};
+  for (let i = 0; i < 70; i++) deep = { a: deep };
+  td.message = { ...td.message, deep };
+  const s = recordingSigner();
+  await assert.rejects(s.signMessage(td, ADDRESS), /nested more than 64 levels deep; refused/);
+  assert.equal(s.signed, 0);
+});
+test("self-call: a \"__proto__\" key in parsed typed data stays an own key in the copy, so the result matches the original (refused)", async () => {
+  const o = outsideV2([TOKEN]);
+  const calls = o.message.Calls;
+  delete o.message.Calls;
+  const parsed = JSON.parse(JSON.stringify(o).replace('"message":{', `"message":{"__proto__":{"Calls":${JSON.stringify(calls)}},`));
+  assert.ok(Object.keys(parsed.message).includes("__proto__"));
+  // starknet.js on the original: Calls is not an own field, so the hash cannot be built.
+  await assert.rejects(new Signer("0x1").signMessage(parsed, ADDRESS));
+  // HybridSigner on its copy: Calls is not there either, so it refuses before hashing.
+  const s = recordingSigner();
+  await assert.rejects(s.signMessage(parsed, ADDRESS), /whose Calls list cannot be read/);
+  assert.equal(s.signed, 0);
+});
+test("network: a chain id getter cannot pass the check with Sepolia and the hash with mainnet", async () => {
+  const flip = (obj, sepolia, mainnet) => {
+    let n = 0;
+    Object.defineProperty(obj, "chainId", { enumerable: true, configurable: true, get: () => (n++ === 0 ? sepolia : mainnet) });
+    return obj;
+  };
+  for (const options of [undefined, { selfCalls: "owner" }]) {
+    const expected = await signedHash(options, (s) => s.signTransaction(CALL, invokeDetails(SEPOLIA)));
+    assert.equal(await signedHash(options, (s) => s.signTransaction(CALL, flip(invokeDetails(SEPOLIA), SEPOLIA, MAINNET))), expected);
+  }
+  const deploy = () => ({ ...invokeDetails(SEPOLIA), classHash: "0x1", constructorCalldata: [], addressSalt: "0x1", contractAddress: ADDRESS });
+  assert.equal(await signedHash(undefined, (s) => s.signDeployAccountTransaction(flip(deploy(), SEPOLIA, MAINNET))),
+    await signedHash(undefined, (s) => s.signDeployAccountTransaction(deploy())));
+  const declare = () => ({ ...invokeDetails(SEPOLIA), classHash: "0x1", compiledClassHash: "0x1", senderAddress: ADDRESS });
+  assert.equal(await signedHash(undefined, (s) => s.signDeclareTransaction(flip(declare(), SEPOLIA, MAINNET))),
+    await signedHash(undefined, (s) => s.signDeclareTransaction(declare())));
+  const td = typedData("SN_SEPOLIA");
+  flip(td.domain, "SN_SEPOLIA", "SN_MAIN");
+  assert.equal(await signedHash(undefined, (s) => s.signMessage(td, ADDRESS)),
+    await signedHash(undefined, (s) => s.signMessage(typedData("SN_SEPOLIA"), ADDRESS)));
+});
+test("self-call: an address at or above the field prime, or negative, is refused instead of read as a smaller one", async () => {
+  const P = 2n ** 251n + 17n * 2n ** 192n + 1n;
+  const aliased = "0x" + (BigInt(ADDRESS) + P).toString(16);
+  const s = recordingSigner();
+  await assert.rejects(s.signTransaction(CALL, { ...invokeDetails(SEPOLIA), walletAddress: aliased }), /no readable signing account address/);
+  await assert.rejects(s.signTransaction(CALL, { ...invokeDetails(SEPOLIA), walletAddress: (BigInt(ADDRESS) + P).toString() }), /no readable signing account address/);
+  await assert.rejects(s.signTransaction(CALL, { ...invokeDetails(SEPOLIA), walletAddress: -1n }), /no readable signing account address/);
+  await assert.rejects(s.signTransaction([selfCall(aliased)], invokeDetails(SEPOLIA)), /call 1 of 1 has no readable target address/);
+  await assert.rejects(s.signTransaction([selfCall("0x" + P.toString(16))], invokeDetails(SEPOLIA)), /call 1 of 1 has no readable target address/);
+  await assert.rejects(s.signMessage(outsideV2([TOKEN]), aliased), /no readable signing account address/);
+  await assert.rejects(s.signMessage(outsideV1([aliased]), ADDRESS), /call 1 of 1 has no readable target address/);
+  assert.equal(s.signed, 0);
 });
 
 // The migratable class and executeMigration. Real keys from Hardhat's public test words, so the
