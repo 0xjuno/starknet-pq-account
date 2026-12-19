@@ -128,7 +128,7 @@ async function guard() {
 async function switchSteps(name, dry) {
   if (!state.guard) throw new Error("no guard; run `pf06_sepolia.mjs guard` first");
   const w = wallet(name);
-  const hybrid = new Account({ provider, address: w.address, signer: new HybridSigner(w.keys) });
+  const hybrid = new Account({ provider, address: w.address, signer: new HybridSigner(w.keys, { selfCalls: "owner" }) });
   const deployer = readFileSync(`${KEYS}/deployer-address.txt`, "utf8").trim();
   const s = (state.switch ??= {});
   s.wallet = name;

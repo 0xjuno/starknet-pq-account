@@ -100,7 +100,7 @@ if ((await classAt(A)) === BigInt(OZ_ACCOUNT_CLASS)) {
   await sleep(2000);
 }
 if ((await classAt(A)) !== BigInt(V21)) throw new Error("account A is not on testnet-v2.1 V2");
-const hybridA = new Account({ provider, address: A, signer: new HybridSigner(keysA) });
+const hybridA = new Account({ provider, address: A, signer: new HybridSigner(keysA, { selfCalls: "owner" }) });
 const upgradeA = (to) => [{ contractAddress: A, entrypoint: "upgrade", calldata: [to] }];
 if (!state.t1) { console.log("1. V2.1 (57 felts) -> testnet-v1 class, must revert"); state.t1 = must(await send(hybridA, upgradeA(V1), 250000000n), "REVERTED"); save(); await sleep(2000); }
 if (!state.t2) { console.log("2. V2.1 -> testnet-v2 V2, must revert"); state.t2 = must(await send(hybridA, upgradeA(OLD_V2), 250000000n), "REVERTED"); save(); await sleep(2000); }
@@ -136,7 +136,7 @@ if (!(await registered(D))) {
 }
 if (!state.t4) {
   console.log("4. dormant -> V2.1, must succeed");
-  const hybridD = new Account({ provider, address: D, signer: new HybridSigner(keysD) });
+  const hybridD = new Account({ provider, address: D, signer: new HybridSigner(keysD, { selfCalls: "owner" }) });
   state.t4 = must(await send(hybridD, [{ contractAddress: D, entrypoint: "upgrade", calldata: [V21] }], 250000000n), "SUCCEEDED");
   save();
 }

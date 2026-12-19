@@ -4,6 +4,19 @@ What changed on `main`, newest first, in short entries. Dates are UTC. Coverage 
 survey file they come from. Contract test counts are `scarb cairo-test` in `contracts/`; the
 current count is pinned in [`scripts/cairo_tests.mjs`](scripts/cairo_tests.mjs) and checked in CI.
 
+## 2026-12-19
+
+- Kit: `HybridSigner` refuses by default to sign a transaction with any call to the signing account
+  (compared as numbers, wherever the call sits in the list) and a SNIP-9 outside execution, revision 0
+  or 1, that calls the account. The owner's own rotation, verifier switch and upgrade flows sign with
+  `new HybridSigner(keys, { selfCalls: "owner" })`; any other value is refused, and outside executions
+  that call the account are refused in both modes. The kit's Sepolia scripts that send those flows now
+  pass the option. Kit unit tests 36 to 43. Threat model (malicious dapp row, T16),
+  [`wallet-integration.md`](contracts/docs/wallet-integration.md), `pq-only.md` and
+  `verifier-replacement.md` say where the check applies and where it does not.
+- Wording: the Sepolia wallet matrix deploys fresh test accounts on wallet classes in use on mainnet;
+  the README, `wallet-coverage.md` and six other files no longer call them real accounts.
+
 ## 2026-12-14
 
 - Contract compatibility guide [`integration-compat.md`](contracts/docs/integration-compat.md): the

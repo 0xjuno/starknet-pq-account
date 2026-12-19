@@ -1,5 +1,5 @@
 // PF-13 step 10 on Sepolia: declare HybridMigratableAccountV2, HybridMlDsa44Verifier and
-// MlDsa44KeySetup, then move real accounts to ML-DSA-44 and collect the receipts. TESTNET ONLY.
+// MlDsa44KeySetup, then move fresh Sepolia test accounts to ML-DSA-44 and collect the receipts. TESTNET ONLY.
 //
 //   node pf13_sepolia.mjs --plan     # class hashes, balance, what is done; sends nothing
 //   node pf13_sepolia.mjs declare    # the three classes, from the deployer (PF13_MAX_FEE_STRK per declare, default 300)
@@ -221,7 +221,7 @@ async function runAccount(name) {
     if (!(await step(s, "move", async () => {
       await fund(s.address, MOVE_L2_MAX, MOVE_DATA_MAX);
       s.balanceBeforeMove = (await strkBalance(s.address)).toString();
-      return send(new Account({ provider, address: s.address, signer: new HybridSigner(falcon) }),
+      return send(new Account({ provider, address: s.address, signer: new HybridSigner(falcon, { selfCalls: "owner" }) }),
         setPqKeyCalls(s.address, falcon, next, { verifierClass: VERIFIER, setupClass: SETUP, upgradeTo: V2, allowedVerifiers: TARGET_ALLOWED }), MOVE_L2_MAX, MOVE_DATA_MAX);
     }))) return;
   } else if (!(await step(s, "move", async () => {

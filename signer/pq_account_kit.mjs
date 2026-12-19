@@ -9,6 +9,8 @@
 //   // (verifiers.mjs: MIGRATABLE_CLASS, verifierClass("shake-baseline") or verifierClass("shake-pf-small-v1"))
 //   // executeMigration checks the signing Account's chain; migrationCalls alone only checks info.chainId
 //   // from now on: new Account({ provider, address, signer: new HybridSigner(keys) })
+//   // the owner's own changes below call the account itself, so they need a signer built with
+//   // new HybridSigner(keys, { selfCalls: "owner" }) (hybridAccount); a dapp's signer keeps the default
 //   // later, to change verifier (same scheme only):
 //   await switchVerifier(hybridAccount, newVerifier, { guard, allowed });   // simulates, then sends
 //   // on HybridMigratableAccountV2, to change the PQ key or its scheme:
@@ -16,6 +18,9 @@
 //
 // Network guard: what sends or signs refuses every chain but Sepolia (see assertTestnetChain);
 // inspectAccount only reads and works on any chain.
+// Self-call guard: HybridSigner refuses a transaction or SNIP-9 outside execution that calls the
+// signing account itself, unless built with { selfCalls: "owner" } for the owner's own flows
+// above (see SELF_CALL_MODES); outside executions are refused in every mode.
 import { Account, Signer, constants, ec, hash, num, shortString } from "starknet";
 import { deriveAccountKeys } from "./pq_keys.mjs";
 import { makeNtt, publicKeyFelts, signatureFelts, signTxHash } from "./falcon_adapter.mjs";
@@ -92,6 +97,52 @@ function assertNotWalletAccount(account, what) {
 async function providerChainId(provider, what) {
   if (typeof provider?.getChainId !== "function") throw new Error(`${what}: the provider has no getChainId, so the network cannot be checked`);
   return provider.getChainId();
+}
+
+// ---------------------------------------------------------------- self-call guard
+
+/**
+ * What HybridSigner does with a call whose target is the signing account itself (key rotation,
+ * verifier switch, upgrade). "refuse" (the default) refuses the whole transaction: a dapp asking
+ * the user to sign should never reach the account's own key, verifier or class entry points.
+ * "owner" signs such invokes; pass it only in a signer that runs the owner's own flows
+ * (rotationCalls, setPqKeyCalls, pqOnlyCalls, hybridModeCalls, verifierSwitchCall, switchVerifier,
+ * sendSimulated with those calls). SNIP-9 outside executions that call the account are refused in
+ * both modes. The check sees the calls in the signed transaction only: it compares each call's
+ * target with the signing address and does not follow what a called contract does next.
+ */
+export const SELF_CALL_MODES = Object.freeze(["refuse", "owner"]);
+
+/** An address as a bigint, from a felt (hex with or without leading zeros, decimal string, bigint, number); null if absent or unreadable. */
+function addressValue(address) {
+  if (address === undefined || address === null || address === "") return null;
+  try {
+    if (typeof address === "bigint") return address;
+    if (typeof address === "number") return Number.isSafeInteger(address) ? BigInt(address) : null;
+    if (typeof address !== "string") return null;
+    if (/^0x[0-9a-f]+$/i.test(address) || /^[0-9]+$/.test(address)) return BigInt(address);
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Throws if any of `targets` (call targets, in order) is `account`. `owner` lets the caller skip
+ * the check (HybridSigner with selfCalls: "owner"); `how` is the sentence that says how to turn it on.
+ */
+function assertNoSelfCall(targets, account, what, how) {
+  const self = addressValue(account);
+  if (self === null) {
+    throw new Error(`${what}: no readable signing account address (${account}), so calls to the account itself cannot be checked; refused.`);
+  }
+  for (let i = 0; i < targets.length; i++) {
+    const to = addressValue(targets[i]);
+    if (to === null) throw new Error(`${what}: call ${i + 1} of ${targets.length} has no readable target address (${targets[i]}); refused.`);
+    if (to === self) {
+      throw new Error(`${what}: refused, call ${i + 1} of ${targets.length} is to the signing account itself (${num.toHex(self)}), and a dapp must not reach the account's own key, verifier or class entry points through this signer; ${how}`);
+    }
+  }
 }
 
 /**
@@ -211,14 +262,30 @@ export function hybridSignature(msgHash, keys) {
  * commit to the chain. signRaw (and hybridSignature, falconSignature) sign a bare hash and cannot
  * see the chain: call them only for hashes you built for Sepolia. `allowMainnet` and `mainnetAck`
  * are reserved option names, which are refused.
+ *
+ * Self-calls (see SELF_CALL_MODES): by default a transaction with any call to the signing account
+ * (details.walletAddress) is refused, wherever the call sits in the list, and so is a SNIP-9
+ * OutsideExecution (revision 0 `calls[].to`, revision 1 `Calls[].To`) with a call to
+ * `accountAddress`. Addresses are compared as numbers, so "0x0123", "0x123" and "291" are the same
+ * account. `selfCalls: "owner"` signs self-call invokes (not outside executions) for the owner's
+ * own key, verifier and upgrade flows; any other value, true included, is refused.
  */
 export class HybridSigner extends Signer {
-  constructor(keys, { pqOnly = false, allowMainnet, mainnetAck } = {}) {
-    super(keys.ecdsaPrivateKey); this.keys = keys; this.pqOnly = pqOnly; this.network = { allowMainnet, mainnetAck };
+  constructor(keys, { pqOnly = false, selfCalls = "refuse", allowMainnet, mainnetAck } = {}) {
+    if (!SELF_CALL_MODES.includes(selfCalls)) {
+      throw new Error(`HybridSigner: selfCalls must be "refuse" (the default) or "owner", got ${typeof selfCalls === "string" ? JSON.stringify(selfCalls) : String(selfCalls)}; refused.`);
+    }
+    super(keys.ecdsaPrivateKey); this.keys = keys; this.pqOnly = pqOnly; this.selfCalls = selfCalls; this.network = { allowMainnet, mainnetAck };
   }
   async signRaw(msgHash) { return this.pqOnly ? falconSignature(msgHash, this.keys) : hybridSignature(msgHash, this.keys); }
   async signTransaction(transactions, details) {
-    assertTestnetChain(details?.chainId, this.network, "HybridSigner.signTransaction");
+    const what = "HybridSigner.signTransaction";
+    assertTestnetChain(details?.chainId, this.network, what);
+    if (this.selfCalls !== "owner") {
+      const calls = Array.isArray(transactions) ? transactions : [transactions];
+      assertNoSelfCall(calls.map((c) => c?.contractAddress), details?.walletAddress, what,
+        `for the owner's own key, verifier and upgrade flows, build the signer with new HybridSigner(keys, { selfCalls: "owner" }).`);
+    }
     return super.signTransaction(transactions, details);
   }
   async signDeployAccountTransaction(details) {
@@ -243,6 +310,17 @@ export class HybridSigner extends Signer {
       throw new Error(`${what}: the ${domainType} type has no chainId field, so the signature would not be bound to a chain; refused`);
     }
     assertTestnetChain(typedData.domain.chainId, this.network, what);
+    // SNIP-9 outside execution: revision 0 (V1) lists calls as message.calls[].to, revision 1 (V2)
+    // as message.Calls[].To (type names as in SNIP-9 and starknet.js OutsideExecutionTypesV1, V2).
+    if (typedData.primaryType === "OutsideExecution" || "OutsideExecution" in types) {
+      const [field, to] = domainType === "StarknetDomain" ? ["Calls", "To"] : ["calls", "to"];
+      const calls = typedData.primaryType === "OutsideExecution" ? typedData.message?.[field] : undefined;
+      if (!Array.isArray(calls)) {
+        throw new Error(`${what}: an OutsideExecution typed data whose ${field} list cannot be read (primaryType ${typedData.primaryType}), so calls to the account itself cannot be checked; refused.`);
+      }
+      assertNoSelfCall(calls.map((c) => c?.[to]), accountAddress, `${what} (OutsideExecution)`,
+        `outside executions that call the account are refused in every mode; send the owner's own changes as an invoke with new HybridSigner(keys, { selfCalls: "owner" }).`);
+    }
     return super.signMessage(typedData, accountAddress);
   }
 }
