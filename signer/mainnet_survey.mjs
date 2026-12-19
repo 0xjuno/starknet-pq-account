@@ -24,7 +24,7 @@ import { inspectAccount } from "./pq_account_kit.mjs";
 import { KEYS, SURVEY_DIR } from "./config.mjs";
 
 const RPC = process.env.PQ_MAINNET_RPC || "https://api.zan.top/public/starknet-mainnet/rpc/v0_10";
-// Classes whose real accounts were deployed and migrated on Sepolia by wallet_migrate_demo.mjs.
+// Classes on which wallet_migrate_demo.mjs deployed fresh test accounts on Sepolia and migrated them.
 const SEPOLIA_TESTED = new Set([
   "0x1a736d6ed154502257f02b1ccdf4d9d1089f80811cd6acad48e6b6a9d1f2003", // Argent 0.3.0
   "0x29927c8af6bccf3f6fda035981e765a7bdbf18a2dc0d630494f8758aa908e2b", // Argent 0.3.1

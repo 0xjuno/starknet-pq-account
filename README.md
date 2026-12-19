@@ -6,7 +6,7 @@ Move an existing Starknet account (OpenZeppelin, Argent / Ready, Braavos) to pos
 signatures without changing its address or funds, back up both keys with one mnemonic, and sign
 from the browser.
 
-- Real accounts of eleven wallet classes (Argent 0.3.0 to 0.5.0, Xverse, OKX, Braavos 1.0 to
+- Fresh test accounts on eleven wallet classes in use on mainnet (Argent 0.3.0 to 0.5.0, Xverse, OKX, Braavos 1.0 to
   1.2, two OpenZeppelin classes) were migrated on Sepolia.
 - Of the 686 BTC delegated in Starknet staking on November 16, 2026, 631 BTC (92.0%) sat in
   accounts this kit migrates today, including all ten largest delegators.
@@ -261,7 +261,7 @@ A switch to small pays for itself after about four transfers. Reproduce with
   accounts were deployed from fresh words with each wallet's derivation, then migrated. After
   migration the stored classical and Falcon keys equal the keys derived from those words, and
   each balance dropped by exactly the migration fee.
-- The same check on one real account of each of eleven wallet classes in active mainnet use
+- The same check on one fresh Sepolia test account of each of eleven wallet classes in active mainnet use
   (Argent 0.3.0, 0.3.1, 0.4.0, 0.5.0; Xverse; OKX; Braavos 1.0.0, 1.1.0, 1.2.0; two OpenZeppelin
   classes), driven only by `pq_account_kit.mjs`: all eleven migrated, matched their words, sent a
   hybrid-signed transfer and rejected an ECDSA-only one. Transactions in
@@ -436,7 +436,7 @@ node browser_setup.mjs  # SHAKE verifier + account for the browser demo (docs/in
 node mainnet_cost.mjs   # fee per transfer at current mainnet prices
 node passkey_e2e.mjs    # demo page + virtual passkey: lock, reload, unlock, send (Chromium)
 node wallet_profiles_check.mjs  # offline: Argent X derivation vs argent-x test vectors
-node wallet_migrate_demo.mjs    # deploy and migrate real accounts of eleven wallet classes
+node wallet_migrate_demo.mjs    # deploy and migrate fresh test accounts on eleven wallet classes
 node mainnet_survey.mjs 400     # read-only: which recent mainnet senders could migrate
 node btc_staking_coverage.mjs   # read-only: how much staked BTC sits in migratable accounts
 node validator_coverage.mjs     # read-only: which validators' staker and operational accounts could migrate
