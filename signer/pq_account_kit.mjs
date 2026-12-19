@@ -113,18 +113,46 @@ async function providerChainId(provider, what) {
  */
 export const SELF_CALL_MODES = Object.freeze(["refuse", "owner"]);
 
-/** An address as a bigint, from a felt (hex with or without leading zeros, decimal string, bigint, number); null if absent or unreadable. */
+/** The STARK field prime. A felt is in [0, P); a larger number would alias a smaller address. */
+const STARK_P = 2n ** 251n + 17n * 2n ** 192n + 1n;
+
+/**
+ * An address as a bigint, from a felt (hex with or without leading zeros, decimal string, bigint,
+ * number); null if absent, unreadable, negative or not below the field prime (so 0x123 + P is not
+ * read as 0x123 or as anything else).
+ */
 function addressValue(address) {
   if (address === undefined || address === null || address === "") return null;
+  let v = null;
   try {
-    if (typeof address === "bigint") return address;
-    if (typeof address === "number") return Number.isSafeInteger(address) ? BigInt(address) : null;
-    if (typeof address !== "string") return null;
-    if (/^0x[0-9a-f]+$/i.test(address) || /^[0-9]+$/.test(address)) return BigInt(address);
-    return null;
+    if (typeof address === "bigint") v = address;
+    else if (typeof address === "number") v = Number.isSafeInteger(address) ? BigInt(address) : null;
+    else if (typeof address === "string" && (/^0x[0-9a-f]+$/i.test(address) || /^[0-9]+$/.test(address))) v = BigInt(address);
   } catch {
     return null;
   }
+  return v !== null && v >= 0n && v < STARK_P ? v : null;
+}
+
+/**
+ * A plain copy of typed data or call lists: arrays and objects are rebuilt from their own
+ * enumerable values, each property and index read exactly once, so getters and proxies cannot
+ * answer a check with one value and the hash with another. Primitives are kept as they are.
+ */
+function plainCopy(value, depth = 0) {
+  if (depth > 64) throw new Error("HybridSigner: typed data nested more than 64 levels deep; refused");
+  if (Array.isArray(value)) {
+    const n = value.length;
+    const out = new Array(n);
+    for (let i = 0; i < n; i++) out[i] = plainCopy(value[i], depth + 1);
+    return out;
+  }
+  if (value !== null && typeof value === "object") {
+    const out = {};
+    for (const k of Object.keys(value)) out[k] = plainCopy(value[k], depth + 1);
+    return out;
+  }
+  return value;
 }
 
 /**
@@ -260,7 +288,7 @@ export function hybridSignature(msgHash, keys) {
  * typedData.domain.chainId) is in ALLOWED_CHAIN_IDS; anything else, or no chain id, throws before
  * signing. Typed data must also declare chainId in its domain type, otherwise the hash would not
  * commit to the chain. signRaw (and hybridSignature, falconSignature) sign a bare hash and cannot
- * see the chain: call them only for hashes you built for Sepolia. `allowMainnet` and `mainnetAck`
+ * see the chain or the calls: call them only for hashes you built for Sepolia, for calls you checked. `allowMainnet` and `mainnetAck`
  * are reserved option names, which are refused.
  *
  * Self-calls (see SELF_CALL_MODES): by default a transaction with any call to the signing account
@@ -268,7 +296,9 @@ export function hybridSignature(msgHash, keys) {
  * OutsideExecution (revision 0 `calls[].to`, revision 1 `Calls[].To`) with a call to
  * `accountAddress`. Addresses are compared as numbers, so "0x0123", "0x123" and "291" are the same
  * account. `selfCalls: "owner"` signs self-call invokes (not outside executions) for the owner's
- * own key, verifier and upgrade flows; any other value, true included, is refused.
+ * own key, verifier and upgrade flows; any other value, true included, is refused. Each method
+ * copies what it is given (details, calls, typed data) once, checks the copy and signs the copy.
+ * Addresses must be felts: at or above the field prime, or negative, they are refused.
  */
 export class HybridSigner extends Signer {
   constructor(keys, { pqOnly = false, selfCalls = "refuse", allowMainnet, mainnetAck } = {}) {
@@ -280,28 +310,32 @@ export class HybridSigner extends Signer {
     Object.defineProperty(this, "selfCalls", { value: selfCalls, writable: false, enumerable: true, configurable: false });
   }
   async signRaw(msgHash) { return this.pqOnly ? falconSignature(msgHash, this.keys) : hybridSignature(msgHash, this.keys); }
+  // Every check below runs on a copy made before it, and the copy is what gets signed: a getter or
+  // proxy cannot pass a check with one value (chain id, address, call list) and the hash with another.
   async signTransaction(transactions, details) {
     const what = "HybridSigner.signTransaction";
-    assertTestnetChain(details?.chainId, this.network, what);
-    if (this.selfCalls === "owner") return super.signTransaction(transactions, details);
-    // Check and sign the same values: plain copies, so a getter cannot answer the check with one
-    // address and the hash with another.
-    const calls = (Array.isArray(transactions) ? transactions : [transactions]).map((c) => ({ ...c }));
     const signing = { ...details };
-    assertNoSelfCall(calls.map((c) => c.contractAddress), signing.walletAddress, what,
-      `for the owner's own key, verifier and upgrade flows, build the signer with new HybridSigner(keys, { selfCalls: "owner" }).`);
+    const calls = (Array.isArray(transactions) ? [...transactions] : [transactions]).map((c) => ({ ...c }));
+    assertTestnetChain(signing.chainId, this.network, what);
+    if (this.selfCalls !== "owner") {
+      assertNoSelfCall(calls.map((c) => c.contractAddress), signing.walletAddress, what,
+        `for the owner's own key, verifier and upgrade flows, build the signer with new HybridSigner(keys, { selfCalls: "owner" }).`);
+    }
     return super.signTransaction(calls, signing);
   }
   async signDeployAccountTransaction(details) {
-    assertTestnetChain(details?.chainId, this.network, "HybridSigner.signDeployAccountTransaction");
-    return super.signDeployAccountTransaction(details);
+    const signing = { ...details };
+    assertTestnetChain(signing.chainId, this.network, "HybridSigner.signDeployAccountTransaction");
+    return super.signDeployAccountTransaction(signing);
   }
   async signDeclareTransaction(details) {
-    assertTestnetChain(details?.chainId, this.network, "HybridSigner.signDeclareTransaction");
-    return super.signDeclareTransaction(details);
+    const signing = { ...details };
+    assertTestnetChain(signing.chainId, this.network, "HybridSigner.signDeclareTransaction");
+    return super.signDeclareTransaction(signing);
   }
-  async signMessage(typedData, accountAddress) {
+  async signMessage(original, accountAddress) {
     const what = "HybridSigner.signMessage";
+    const typedData = plainCopy(original);
     // The domain type starknet.js hashes with (same rule as its identifyRevision): revision 1
     // uses StarknetDomain, revision 0 StarkNetDomain. Without a chainId field there, the value in
     // domain.chainId is not part of the hash and the signature is valid on every chain.
@@ -410,7 +444,7 @@ export async function executeMigration(account, info, keys, options, details = {
 
 /**
  * Calls that move a migrated account from `current` keys to `next` keys (both prepareKeys
- * output). Sign the transaction with the CURRENT keys (HybridSigner). Each proof is signed by the
+ * output). Sign the transaction with the CURRENT keys (HybridSigner with selfCalls: "owner"). Each proof is signed by the
  * key pair the account holds after that call, so keys the user cannot sign with revert the
  * rotation instead of locking the account. No network check here: the proofs are signed as bare
  * hashes (hybridSignature) and commit to the keys, not the chain, and the transaction's chain is
@@ -438,7 +472,7 @@ export function rotationCalls(address, current, next) {
  * HybridMigratableAccountV2: the calls that replace the PQ key and its verifier, for a key
  * rotation (same verifier) or a change of scheme. `current` and `next` are prepareKeys output;
  * `next.falconFelts` is the new PQ key's felts whatever the scheme. Sign the transaction with the
- * CURRENT keys and send it with sendSimulated. The proof is signed by the current ECDSA key and
+ * CURRENT keys (HybridSigner with selfCalls: "owner") and send it with sendSimulated. The proof is signed by the current ECDSA key and
  * the NEW PQ key and checked on chain by the NEW verifier, so a key, verifier or setup that does
  * not work reverts instead of locking the account.
  *
@@ -493,7 +527,7 @@ export async function accountMode(provider, address, { pqOnlyVerifiers = PQ_ONLY
 /**
  * Moves a HybridMigratableAccountV2 to PQ-only, keeping its keys: set_pq_key with the same PQ key,
  * a Falcon-only verifier, and a Falcon-only proof over rotation_hash. Sign with the hybrid
- * HybridSigner. Refuses unless acceptUnreviewedVerifier: true, because no PQ-only verifier has been
+ * HybridSigner built with selfCalls: "owner". Refuses unless acceptUnreviewedVerifier: true, because no PQ-only verifier has been
  * reviewed (PF-08). `upgradeTo`: the V2 class hash, for an account on the earlier class; it must
  * be in `allowedUpgradeClasses` (KNOWN_V2_CLASSES unless the caller passes its own).
  */
@@ -512,7 +546,7 @@ export function pqOnlyCalls(address, keys, { verifierClass, upgradeTo, acceptUnr
 
 /**
  * Moves a PQ-only account back to hybrid with a NEW ECDSA key (`next.ecdsa*`; `next` may also
- * carry a new Falcon key). Sign with HybridSigner(current, { pqOnly: true }). The first proof is
+ * carry a new Falcon key). Sign with HybridSigner(current, { pqOnly: true, selfCalls: "owner" }). The first proof is
  * Falcon-only by the current key, checked by the PQ-only verifier; the second is hybrid by the
  * next pair, checked by `verifierClass`, so it proves the new ECDSA key. The contract would accept
  * the old ECDSA key back; the kit refuses it, since a PQ-only account's ECDSA key may have leaked.
