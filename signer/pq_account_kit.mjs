@@ -18,9 +18,9 @@
 //
 // Network guard: what sends or signs refuses every chain but Sepolia (see assertTestnetChain);
 // inspectAccount only reads and works on any chain.
-// Self-call guard: HybridSigner refuses a transaction or SNIP-9 outside execution that calls the
-// signing account itself, unless built with { selfCalls: "owner" } for the owner's own flows
-// above (see SELF_CALL_MODES); outside executions are refused in every mode.
+// Self-call guard: HybridSigner refuses a transaction that calls the signing account itself unless
+// built with { selfCalls: "owner" } for the owner's own flows above, and refuses a SNIP-9 outside
+// execution that calls the account in every mode (see SELF_CALL_MODES).
 import { Account, Signer, constants, ec, hash, num, shortString } from "starknet";
 import { deriveAccountKeys } from "./pq_keys.mjs";
 import { makeNtt, publicKeyFelts, signatureFelts, signTxHash } from "./falcon_adapter.mjs";
@@ -275,18 +275,22 @@ export class HybridSigner extends Signer {
     if (!SELF_CALL_MODES.includes(selfCalls)) {
       throw new Error(`HybridSigner: selfCalls must be "refuse" (the default) or "owner", got ${typeof selfCalls === "string" ? JSON.stringify(selfCalls) : String(selfCalls)}; refused.`);
     }
-    super(keys.ecdsaPrivateKey); this.keys = keys; this.pqOnly = pqOnly; this.selfCalls = selfCalls; this.network = { allowMainnet, mainnetAck };
+    super(keys.ecdsaPrivateKey); this.keys = keys; this.pqOnly = pqOnly; this.network = { allowMainnet, mainnetAck };
+    // Fixed for the signer's life: a dapp-facing signer cannot be switched to "owner" later.
+    Object.defineProperty(this, "selfCalls", { value: selfCalls, writable: false, enumerable: true, configurable: false });
   }
   async signRaw(msgHash) { return this.pqOnly ? falconSignature(msgHash, this.keys) : hybridSignature(msgHash, this.keys); }
   async signTransaction(transactions, details) {
     const what = "HybridSigner.signTransaction";
     assertTestnetChain(details?.chainId, this.network, what);
-    if (this.selfCalls !== "owner") {
-      const calls = Array.isArray(transactions) ? transactions : [transactions];
-      assertNoSelfCall(calls.map((c) => c?.contractAddress), details?.walletAddress, what,
-        `for the owner's own key, verifier and upgrade flows, build the signer with new HybridSigner(keys, { selfCalls: "owner" }).`);
-    }
-    return super.signTransaction(transactions, details);
+    if (this.selfCalls === "owner") return super.signTransaction(transactions, details);
+    // Check and sign the same values: plain copies, so a getter cannot answer the check with one
+    // address and the hash with another.
+    const calls = (Array.isArray(transactions) ? transactions : [transactions]).map((c) => ({ ...c }));
+    const signing = { ...details };
+    assertNoSelfCall(calls.map((c) => c.contractAddress), signing.walletAddress, what,
+      `for the owner's own key, verifier and upgrade flows, build the signer with new HybridSigner(keys, { selfCalls: "owner" }).`);
+    return super.signTransaction(calls, signing);
   }
   async signDeployAccountTransaction(details) {
     assertTestnetChain(details?.chainId, this.network, "HybridSigner.signDeployAccountTransaction");

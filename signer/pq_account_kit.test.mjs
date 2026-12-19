@@ -331,6 +331,7 @@ test("self-call: HybridSigner refuses an invoke to the signing account by defaul
   for (const form of [ADDRESS, "0x" + "0".repeat(61) + "123", BigInt(ADDRESS).toString()]) {
     await assert.rejects(s.signTransaction([selfCall(form)], invokeDetails(SEPOLIA)), /HybridSigner\.signTransaction: refused, call 1 of 1 is to the signing account itself \(0x123\)/);
   }
+  await assert.rejects(s.signTransaction([selfCall("0X123")], invokeDetails(SEPOLIA)), /call 1 of 1 is to the signing account itself/);
   // The signing address written differently from the call's address: still the same account.
   await assert.rejects(s.signTransaction([selfCall("0x123")], { ...invokeDetails(SEPOLIA), walletAddress: "291" }), /call 1 of 1 is to the signing account itself/);
   assert.equal(s.signed, 0);
@@ -346,6 +347,19 @@ test("self-call: unreadable signing address or call target is refused, not passe
   const s = recordingSigner();
   await assert.rejects(s.signTransaction(CALL, { ...invokeDetails(SEPOLIA), walletAddress: undefined }), /no readable signing account address/);
   await assert.rejects(s.signTransaction([{ entrypoint: "transfer", calldata: [] }], invokeDetails(SEPOLIA)), /call 1 of 1 has no readable target address/);
+  await assert.rejects(s.signTransaction([selfCall("0x12z")], invokeDetails(SEPOLIA)), /call 1 of 1 has no readable target address/);
+  // A getter cannot answer the check with one address and the signed hash with another.
+  let reads = 0;
+  const shifty = { entrypoint: "set_verifier_class_hash", calldata: ["0x1"], get contractAddress() { return reads++ === 0 ? TOKEN : ADDRESS; } };
+  let hashed;
+  const t = recordingSigner();
+  t.signRaw = async (h) => { hashed = h; return ["0x1", "0x2"]; };
+  await t.signTransaction([shifty], invokeDetails(SEPOLIA));
+  const plain = recordingSigner();
+  let expected;
+  plain.signRaw = async (h) => { expected = h; return ["0x1", "0x2"]; };
+  await plain.signTransaction([{ ...shifty, contractAddress: TOKEN }], invokeDetails(SEPOLIA));
+  assert.equal(hashed, expected);
   assert.equal(s.signed, 0);
 });
 test("self-call: SNIP-9 OutsideExecution revision 1 (V2) and revision 0 (V1) calling the account are refused", async () => {
@@ -361,6 +375,8 @@ test("self-call: SNIP-9 OutsideExecution revision 1 (V2) and revision 0 (V1) cal
   mixed.message = { ...mixed.message, calls: mixed.message.Calls }; delete mixed.message.Calls;
   await assert.rejects(s.signMessage(mixed, ADDRESS), /OutsideExecution typed data whose Calls list cannot be read/);
   await assert.rejects(s.signMessage(outsideV2([TOKEN]), undefined), /no readable signing account address/);
+  // The OutsideExecution type under another primary type cannot be checked: refused.
+  await assert.rejects(s.signMessage({ ...outsideV2([TOKEN]), primaryType: "Call" }, ADDRESS), /whose Calls list cannot be read \(primaryType Call\)/);
   assert.equal(s.signed + owner.signed, 0);
 });
 test("self-call: transactions and outside executions that do not call the account are signed as before", async () => {
@@ -387,6 +403,10 @@ test("self-call: selfCalls takes \"refuse\" or \"owner\" only; booleans and unkn
   for (const bad of [true, false, "Owner", "allow", 1, null]) {
     assert.throws(() => new HybridSigner({ ecdsaPrivateKey: "0x1" }, { selfCalls: bad }), /HybridSigner: selfCalls must be "refuse" \(the default\) or "owner"/);
   }
+  // Fixed once built.
+  const s = new HybridSigner({ ecdsaPrivateKey: "0x1" });
+  assert.throws(() => { s.selfCalls = "owner"; }, TypeError);
+  assert.equal(s.selfCalls, "refuse");
 });
 
 // The migratable class and executeMigration. Real keys from Hardhat's public test words, so the

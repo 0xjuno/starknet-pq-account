@@ -10,8 +10,8 @@ current count is pinned in [`scripts/cairo_tests.mjs`](scripts/cairo_tests.mjs) 
   (compared as numbers, wherever the call sits in the list) and a SNIP-9 outside execution, revision 0
   or 1, that calls the account. The owner's own rotation, verifier switch and upgrade flows sign with
   `new HybridSigner(keys, { selfCalls: "owner" })`; any other value is refused, and outside executions
-  that call the account are refused in both modes. The kit's Sepolia scripts that send those flows now
-  pass the option. Kit unit tests 36 to 43. Threat model (malicious dapp row, T16),
+  that call the account are refused in both modes. The kit's Sepolia and devnet scripts that send those
+  flows now pass the option. Kit unit tests 36 to 43. Threat model (malicious dapp row, T16),
   [`wallet-integration.md`](contracts/docs/wallet-integration.md), `pq-only.md` and
   `verifier-replacement.md` say where the check applies and where it does not.
 - Wording: the Sepolia wallet matrix deploys fresh test accounts on wallet classes in use on mainnet;
