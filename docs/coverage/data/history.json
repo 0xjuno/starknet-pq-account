@@ -194,6 +194,45 @@
         "argent-other account": 0.8859,
         "Cairo 0 account: the wallet must upgrade it to Cairo 1 first": 0.0004
       }
+    },
+    {
+      "date": "2026-12-28",
+      "takenAt": "2026-12-28T08:47:05.720Z",
+      "file": "signer/survey/btc-staking-coverage-2026-12-28.json",
+      "share": 85.6,
+      "migratableBtc": 327.2261,
+      "stakedBtc": 382.2816,
+      "pools": 490,
+      "delegatorAccounts": 870,
+      "migratableAccounts": 769,
+      "positions": 1123,
+      "blockAtScan": 20201592,
+      "byToken": {
+        "SolvBTC": 173.5921,
+        "WBTC": 170.9135,
+        "strkBTC": 32.6491,
+        "tBTC": 4.8501,
+        "LBTC": 0.2769
+      },
+      "byKind": {
+        "argent 0.4.0": 307.4102,
+        "other": 42.1771,
+        "braavos 001.002.000": 29.5968,
+        "openzeppelin": 2.1992,
+        "argent-other 0.1.1": 0.8858,
+        "argent 0.3.1": 0.0112,
+        "argent 0.5.0": 0.0007,
+        "cairo0": 0.0004,
+        "argent-other 0.5.0": 0.0001,
+        "braavos 001.000.000": 0.0001,
+        "braavos 001.001.000": 0
+      },
+      "notMigratable": {
+        "other account": 42.1771,
+        "Braavos with a hardware or passkey signer (would be dropped)": 11.992,
+        "argent-other account": 0.8859,
+        "Cairo 0 account: the wallet must upgrade it to Cairo 1 first": 0.0004
+      }
     }
   ],
   "senders": [
@@ -443,6 +482,61 @@
         "Cairo 0 account: the wallet must upgrade it to Cairo 1 first": 10,
         "other account": 32,
         "Braavos with a hardware or passkey signer (would be dropped)": 4
+      }
+    },
+    {
+      "date": "2026-12-28",
+      "takenAt": "2026-12-28T09:18:45.734Z",
+      "file": "signer/survey/mainnet-summary-2026-12-28.json",
+      "method": "window-sampled",
+      "definition": "Unique INVOKE senders in 2000 evenly spaced blocks of the 24 h window ending at the latest block; at most 400 of them inspected, at an even stride over first appearance.",
+      "share": 82.3,
+      "migratable": 329,
+      "inspected": 400,
+      "invokeTxs": 5134,
+      "txShare": 84.1,
+      "blocks": [
+        20152479,
+        20203729
+      ],
+      "hours": 24,
+      "windowHours": 24,
+      "window": {
+        "fromBlock": 20152479,
+        "toBlock": 20203729,
+        "fromTime": "2026-12-27T08:47:01.000Z",
+        "toTime": "2026-12-28T08:47:00.000Z",
+        "secondsPerBlock": 1.67
+      },
+      "sampledBlocks": {
+        "planned": 2000,
+        "read": 2000,
+        "failed": 0,
+        "failedBlocks": [],
+        "blockStride": 25.6,
+        "invokeTxs": 5859,
+        "uniqueSenders": 494
+      },
+      "senderCap": 400,
+      "inspectErrors": 0,
+      "byKind": {
+        "openzeppelin": 86,
+        "other": 15,
+        "fixed-key": 44,
+        "argent 0.4.0": 113,
+        "argent 0.3.0": 89,
+        "braavos 001.002.000": 33,
+        "braavos 001.000.000": 5,
+        "argent 0.5.0": 1,
+        "cairo0": 6,
+        "argent 0.3.1": 6,
+        "braavos 001.001.000": 2
+      },
+      "notMigratable": {
+        "other account": 15,
+        "fixed-key account": 44,
+        "Braavos with a hardware or passkey signer (would be dropped)": 6,
+        "Cairo 0 account: the wallet must upgrade it to Cairo 1 first": 6
       }
     }
   ]

@@ -1,0 +1,43 @@
+{
+  "network": "starknet-mainnet",
+  "takenAt": "2026-12-28T08:47:05.720Z",
+  "pools": 490,
+  "blockAtScan": 20201592,
+  "membersScan": {
+    "fromBlock": 19841097,
+    "toBlock": 20201592,
+    "cachedBefore": 2842
+  },
+  "delegatorAccounts": 870,
+  "positions": 1123,
+  "stakedBtcInPools": 382.2816,
+  "migratableBtc": 327.2261,
+  "migratableShare": "85.6%",
+  "migratableAccounts": 769,
+  "btcByToken": {
+    "SolvBTC": 173.5921,
+    "WBTC": 170.9135,
+    "strkBTC": 32.6491,
+    "tBTC": 4.8501,
+    "LBTC": 0.2769
+  },
+  "btcByAccountKind": {
+    "argent 0.4.0": 307.4102,
+    "other": 42.1771,
+    "braavos 001.002.000": 29.5968,
+    "openzeppelin": 2.1992,
+    "argent-other 0.1.1": 0.8858,
+    "argent 0.3.1": 0.0112,
+    "argent 0.5.0": 0.0007,
+    "cairo0": 0.0004,
+    "argent-other 0.5.0": 0.0001,
+    "braavos 001.000.000": 0.0001,
+    "braavos 001.001.000": 0
+  },
+  "btcNotMigratableByReason": {
+    "other account": 42.1771,
+    "Braavos with a hardware or passkey signer (would be dropped)": 11.992,
+    "argent-other account": 0.8859,
+    "Cairo 0 account: the wallet must upgrade it to Cairo 1 first": 0.0004
+  }
+}
